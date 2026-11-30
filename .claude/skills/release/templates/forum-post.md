@@ -4,7 +4,8 @@ Post at https://forum.opensearch.org in the **OpenSearch** category with the **r
 Example: https://forum.opensearch.org/t/prometheus-exporter-plugin-3-10-0-0-released/28689
 
 The forum renders Markdown: keep the body in Markdown, as below. Show the title and the full body in the chat,
-so the user can copy them, and save them to files if the user asks.
+so the user can copy them. When the user asks for a file, save the title and the body together in one file
+(`Title: …`, then `Body:`, then the body), so that it holds everything needed to post.
 
 Title: `Prometheus Exporter Plugin X.Y.Z.N released`
 
@@ -14,6 +15,14 @@ Body:
 Hi everyone,
 
 **Prometheus Exporter Plugin X.Y.Z.N for OpenSearch X.Y.Z has been released.**
+
+<!-- Security paragraph: include it when the release notes start with the security opener (see
+     templates/release-notes.md), and leave it out otherwise. Repeat the opener's facts and add what they
+     mean for users: a plugin version runs only on its exact OpenSearch version, so the plugin release is
+     what lets them move to the patched OpenSearch. Example (3.10.1.0): "This release builds against
+     OpenSearch 3.10.1, which updates the bundled JDK for CVE-2026-114938. The 3.10.0.0 plugin can't be
+     installed on OpenSearch 3.10.1, so upgrade the plugin together with OpenSearch." -->
+This release builds against OpenSearch X.Y.Z, which <security fixes, as in the release notes opener>. The <previous plugin version> plugin can't be installed on OpenSearch X.Y.Z, so upgrade the plugin together with OpenSearch.
 
 Release notes and download: https://github.com/opensearch-project/opensearch-prometheus-exporter/releases/tag/X.Y.Z.N
 
