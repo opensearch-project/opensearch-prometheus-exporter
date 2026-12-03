@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -67,6 +68,37 @@ public final class MetricsDocumentation {
     // is already a code span is matched first, so that it is kept as it is.
     private static final Pattern CODE_SPAN_OR_UNDERSCORE_WORD = Pattern.compile("`[^`]*`|\\w*_\\w*");
 
+    /** Order of the sections, or of the metrics within a section. */
+    public enum Order {
+        /** The order in which the code registers the metrics (for sections: the order of their first metric). */
+        REGISTRATION,
+        /** Alphabetical order: sections by title, metrics by name. */
+        ALPHABETICAL;
+
+        /**
+         * Parse an order from its command line value.
+         * @param value {@code registration} or {@code alphabetical}, case insensitive
+         * @return the order
+         * @throws IllegalArgumentException if the value is not a known order
+         */
+        static Order parse(final String value) {
+            try {
+                return valueOf(value.toUpperCase(Locale.ROOT));
+            } catch (final IllegalArgumentException e) {
+                throw new IllegalArgumentException("Unknown order '" + value + "', expected registration or alphabetical", e);
+            }
+        }
+    }
+
+    /** Section order used for {@code METRICS.md}. */
+    public static final Order DEFAULT_SECTION_ORDER = Order.REGISTRATION;
+
+    /** Order of the metrics within a section used for {@code METRICS.md}. */
+    public static final Order DEFAULT_METRIC_ORDER = Order.ALPHABETICAL;
+
+    private static final String USAGE = "Usage: MetricsDocumentation [--check] [--sections=registration|alphabetical] "
+            + "[--metrics=registration|alphabetical] <path to METRICS.md>";
+
     private MetricsDocumentation() {}
 
     /** A documented metric. */
@@ -88,14 +120,29 @@ public final class MetricsDocumentation {
             """, PREFIX);
 
     /**
-     * Generate the content of {@code METRICS.md}.
+     * Generate the content of {@code METRICS.md}, in the {@link #DEFAULT_SECTION_ORDER default section order} and the
+     * {@link #DEFAULT_METRIC_ORDER default metric order}.
      * @return markdown content
      * @throws IllegalStateException if a metric belongs to a group without an entry in {@link #SECTION_TITLES}
      */
     public static String generate() {
-        final var sections = new LinkedHashMap<String, List<Metric>>();
+        return generate(DEFAULT_SECTION_ORDER, DEFAULT_METRIC_ORDER);
+    }
+
+    /**
+     * Generate the list of metrics as markdown.
+     * @param sectionOrder order of the sections
+     * @param metricOrder  order of the metrics within each section
+     * @return markdown content
+     * @throws IllegalStateException if a metric belongs to a group without an entry in {@link #SECTION_TITLES}
+     */
+    public static String generate(final Order sectionOrder, final Order metricOrder) {
+        final Map<String, List<Metric>> sections = sectionOrder == Order.ALPHABETICAL ? new TreeMap<>() : new LinkedHashMap<>();
         for (final var metric : metrics()) {
             sections.computeIfAbsent(sectionTitle(metric.name()), k -> new ArrayList<>()).add(metric);
+        }
+        if (metricOrder == Order.ALPHABETICAL) {
+            sections.values().forEach(section -> section.sort(Comparator.comparing(Metric::name)));
         }
 
         final var md = new StringBuilder(HEADER);
@@ -138,6 +185,10 @@ public final class MetricsDocumentation {
         return title;
     }
 
+    /**
+     * Get all metrics in registration order: the catalog metrics in the order the collector registers them, followed
+     * by the action filter metrics.
+     */
     private static List<Metric> metrics() {
         final var metrics = new ArrayList<Metric>();
 
@@ -149,7 +200,7 @@ public final class MetricsDocumentation {
 
         // The action filter keeps its own registry; its label names are taken from its (pre-created) samples.
         // The registry returns metric families in hash order of the collector objects, which differs between JVM runs,
-        // so sort them by name to keep the generated file stable.
+        // so sort them by name to keep the generated file stable. Their "registration order" is therefore by name.
         final var actionFilter = new PrometheusActionFilter(PREFIX);
         final var actionMetrics = new ArrayList<Metric>();
         for (final var family : Collections.list(actionFilter.metricFamilySamples("c", "n", "id"))) {
@@ -184,16 +235,33 @@ public final class MetricsDocumentation {
 
     /**
      * Writes or checks {@code METRICS.md}.
-     * @param args {@code [--check] <path to METRICS.md>}
+     * @param args {@code [--check] [--sections=registration|alphabetical] [--metrics=registration|alphabetical]
+     *             <path to METRICS.md>}; the orders default to {@link #DEFAULT_SECTION_ORDER} and
+     *             {@link #DEFAULT_METRIC_ORDER}
      * @throws IOException if the file cannot be read or written
      */
     public static void main(final String[] args) throws IOException {
-        final var check = args.length == 2 && "--check".equals(args[0]);
-        if (args.length != (check ? 2 : 1)) {
-            throw new IllegalArgumentException("Usage: MetricsDocumentation [--check] <path to METRICS.md>");
+        var check = false;
+        var sectionOrder = DEFAULT_SECTION_ORDER;
+        var metricOrder = DEFAULT_METRIC_ORDER;
+        Path path = null;
+        for (final var arg : args) {
+            if ("--check".equals(arg)) {
+                check = true;
+            } else if (arg.startsWith("--sections=")) {
+                sectionOrder = Order.parse(arg.substring("--sections=".length()));
+            } else if (arg.startsWith("--metrics=")) {
+                metricOrder = Order.parse(arg.substring("--metrics=".length()));
+            } else if (path == null && !arg.startsWith("--")) {
+                path = Path.of(arg);
+            } else {
+                throw new IllegalArgumentException(USAGE);
+            }
         }
-        final var path = Path.of(args[args.length - 1]);
-        final var content = generate();
+        if (path == null) {
+            throw new IllegalArgumentException(USAGE);
+        }
+        final var content = generate(sectionOrder, metricOrder);
         if (check) {
             final var current = Files.exists(path) ? Files.readString(path, StandardCharsets.UTF_8) : "";
             if (!current.equals(content)) {
@@ -201,6 +269,10 @@ public final class MetricsDocumentation {
                 throw new IllegalStateException(path + " is out of date. Run ./gradlew updateMetricsDoc and commit the result.");
             }
         } else {
+            final var dir = path.toAbsolutePath().getParent();
+            if (dir != null) {
+                Files.createDirectories(dir);
+            }
             Files.writeString(path, content, StandardCharsets.UTF_8);
         }
     }

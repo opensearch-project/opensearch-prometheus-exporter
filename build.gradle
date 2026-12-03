@@ -171,6 +171,24 @@ tasks.register('checkMetricsDoc', JavaExec) {
 }
 tasks.named("check").configure { dependsOn(checkMetricsDoc) }
 
+// Writes the list of metrics in another order, e.g. for comparing the metrics of two versions, without touching
+// METRICS.md: ./gradlew generateMetricsDoc -PsectionOrder=alphabetical -PmetricOrder=registration
+// Each order is registration or alphabetical; an order that is not given is the one METRICS.md uses.
+tasks.register('generateMetricsDoc', JavaExec) {
+    group = 'documentation'
+    description = 'Writes the list of metrics to build/metrics/METRICS.md, in the order given by -PsectionOrder and -PmetricOrder'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.opensearch.plugin.prometheus.MetricsDocumentation'
+    def orderArgs = []
+    if (project.hasProperty('sectionOrder')) {
+        orderArgs << "--sections=${project.property('sectionOrder')}"
+    }
+    if (project.hasProperty('metricOrder')) {
+        orderArgs << "--metrics=${project.property('metricOrder')}"
+    }
+    args orderArgs + [layout.buildDirectory.file('metrics/METRICS.md').get().asFile.absolutePath]
+}
+
 // Temporary disable task :testingConventions
 testingConventions.enabled = false
 

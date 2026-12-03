@@ -14,7 +14,11 @@ import org.opensearch.plugin.prometheus.collector.PrometheusMetricsCatalog.Metri
 import org.opensearch.plugin.prometheus.collector.PrometheusMetricsCollector;
 import org.opensearch.test.OpenSearchTestCase;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /** Tests the generated metrics documentation (METRICS.md) and the catalog metric descriptions it relies on. */
@@ -78,6 +82,64 @@ public class MetricsDocumentationTests extends OpenSearchTestCase {
         assertEquals("Already `_all` and `a b_c` formatted", MetricsDocumentation.escape("Already `_all` and `a b_c` formatted"));
         assertEquals("Plain __ text", MetricsDocumentation.escape("Plain __ text"));
         assertEquals("a \\| b c", MetricsDocumentation.escape("a | b\nc"));
+    }
+
+    public void testDefaultOrder() {
+        assertEquals(MetricsDocumentation.generate(MetricsDocumentation.DEFAULT_SECTION_ORDER, MetricsDocumentation.DEFAULT_METRIC_ORDER),
+                MetricsDocumentation.generate());
+    }
+
+    public void testOrders() {
+        // Registration order of the sections and of the metrics within them, derived from the catalog (the action
+        // filter metrics come last, sorted by name).
+        final var registered = new LinkedHashMap<String, List<String>>();
+        for (final var metric : descriptions()) {
+            registered.computeIfAbsent(MetricsDocumentation.sectionTitle(metric.name()), k -> new ArrayList<>()).add(metric.name());
+        }
+        registered.put("Transport actions", List.of("opensearch_action_latency_seconds", "opensearch_action_requests_total"));
+
+        for (final var sectionOrder : MetricsDocumentation.Order.values()) {
+            for (final var metricOrder : MetricsDocumentation.Order.values()) {
+                final var what = sectionOrder + "/" + metricOrder;
+                final var sections = sections(MetricsDocumentation.generate(sectionOrder, metricOrder));
+
+                final var expectedTitles = new ArrayList<>(registered.keySet());
+                if (sectionOrder == MetricsDocumentation.Order.ALPHABETICAL) {
+                    Collections.sort(expectedTitles);
+                }
+                assertEquals(what, expectedTitles, new ArrayList<>(sections.keySet()));
+
+                for (final var title : expectedTitles) {
+                    final var expectedMetrics = new ArrayList<>(registered.get(title));
+                    if (metricOrder == MetricsDocumentation.Order.ALPHABETICAL) {
+                        Collections.sort(expectedMetrics);
+                    }
+                    assertEquals(what + " " + title, expectedMetrics, sections.get(title));
+                }
+            }
+        }
+    }
+
+    public void testParseOrder() {
+        assertEquals(MetricsDocumentation.Order.ALPHABETICAL, MetricsDocumentation.Order.parse("alphabetical"));
+        assertEquals(MetricsDocumentation.Order.REGISTRATION, MetricsDocumentation.Order.parse("Registration"));
+        final var e = expectThrows(IllegalArgumentException.class, () -> MetricsDocumentation.Order.parse("random"));
+        assertTrue(e.getMessage(), e.getMessage().contains("'random'"));
+    }
+
+    /** Parses the generated markdown into the metric names of each section, in document order. */
+    private static Map<String, List<String>> sections(final String doc) {
+        final var sections = new LinkedHashMap<String, List<String>>();
+        List<String> current = null;
+        for (final var line : doc.lines().toList()) {
+            if (line.startsWith("## ")) {
+                current = new ArrayList<>();
+                sections.put(line.substring(3), current);
+            } else if (current != null && line.startsWith("| `opensearch_")) {
+                current.add(line.substring(3, line.indexOf('`', 3)));
+            }
+        }
+        return sections;
     }
 
     private static List<MetricDescription> descriptions() {
