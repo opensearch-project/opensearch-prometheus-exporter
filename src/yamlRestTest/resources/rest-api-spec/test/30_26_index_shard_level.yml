@@ -42,6 +42,22 @@
         (?!opensearch_index_shard_doc_number)
         .*/
 
+  - match:
+      $body: |
+        /.*
+        \# \s HELP \s opensearch_index_shard_doc_deleted_number (\s|\w|\d)+ \n
+        \# \s TYPE \s opensearch_index_shard_doc_deleted_number \s gauge \n
+        (?!opensearch_index_shard_doc_deleted_number)
+        .*/
+
+  - match:
+      $body: |
+        /.*
+        \# \s HELP \s opensearch_index_shard_store_size_bytes (\s|\w|\d)+ \n
+        \# \s TYPE \s opensearch_index_shard_store_size_bytes \s gauge \n
+        (?!opensearch_index_shard_store_size_bytes)
+        .*/
+
   - do:
       cluster.put_settings:
         body:
@@ -55,6 +71,7 @@
   - do:
       prometheus.metrics: {}
 
+  # The shard holding the single document reports it on its primary and replica
   - match:
       $body: |
         /.*
@@ -64,7 +81,7 @@
             shard="[01]",
             primary="true",
             nodeid="[^"]+",
-        \} \s+ \d+\.\d+ \n?
+        \} \s+ 1\.0 \n?
         .*/
 
   - match:
@@ -76,7 +93,7 @@
             shard="[01]",
             primary="false",
             nodeid="[^"]+",
-        \} \s+ \d+\.\d+ \n?
+        \} \s+ 1\.0 \n?
         .*/
 
   - match:
@@ -120,6 +137,22 @@
         \# \s HELP \s opensearch_index_shard_doc_number (\s|\w|\d)+ \n
         \# \s TYPE \s opensearch_index_shard_doc_number \s gauge \n
         (?!opensearch_index_shard_doc_number)
+        .*/
+
+  - match:
+      $body: |
+        /.*
+        \# \s HELP \s opensearch_index_shard_doc_deleted_number (\s|\w|\d)+ \n
+        \# \s TYPE \s opensearch_index_shard_doc_deleted_number \s gauge \n
+        (?!opensearch_index_shard_doc_deleted_number)
+        .*/
+
+  - match:
+      $body: |
+        /.*
+        \# \s HELP \s opensearch_index_shard_store_size_bytes (\s|\w|\d)+ \n
+        \# \s TYPE \s opensearch_index_shard_store_size_bytes \s gauge \n
+        (?!opensearch_index_shard_store_size_bytes)
         .*/
 
   # Test clean up...

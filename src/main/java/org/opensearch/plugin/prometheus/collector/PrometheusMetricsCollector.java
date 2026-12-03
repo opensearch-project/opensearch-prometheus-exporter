@@ -526,7 +526,6 @@ public class PrometheusMetricsCollector {
         }
     }
 
-    @SuppressWarnings("checkstyle:LineLength")
     private void registerPerShardMetrics() {
         catalog.registerClusterGauge("index_shard_doc_number", "Number of documents in the shard copy",
                 "index", "shard", "primary", "nodeid");
@@ -543,7 +542,7 @@ public class PrometheusMetricsCollector {
         for (ShardStats shardStats : isr.getShards()) {
             ShardRouting routing = shardStats.getShardRouting();
             CommonStats stats = shardStats.getStats();
-            if (routing == null || stats == null) {
+            if (routing == null || stats == null || routing.currentNodeId() == null) {
                 continue;
             }
             String[] labels = {
@@ -562,6 +561,7 @@ public class PrometheusMetricsCollector {
         }
     }
 
+    @SuppressWarnings("checkstyle:LineLength")
     private void updatePerIndexContextMetrics(String indexName, String context, CommonStats idx) {
         catalog.setClusterGauge("index_doc_number", idx.getDocs().getCount(), indexName, context);
         catalog.setClusterGauge("index_doc_deleted_number", idx.getDocs().getDeleted(), indexName, context);

@@ -80,6 +80,18 @@ public class PrometheusShardMetricsTests extends OpenSearchTestCase {
         assertSample(text, "doc_number", 5L, "logs", "1", "true", "node-a");
     }
 
+    public void testShardWithoutNodeIsOmitted() throws IOException {
+        ShardStats unassigned = shard("logs", 0, "node-a", true, 5L, 0L, 64L);
+        when(unassigned.getShardRouting()).thenReturn(
+                TestShardRouting.newShardRouting("logs", 0, null, true, ShardRoutingState.UNASSIGNED));
+        ShardStats assigned = shard("logs", 1, "node-a", true, 7L, 0L, 64L);
+
+        String text = collect(true, true, response(unassigned, assigned));
+
+        assertEquals(1, samples(text, "opensearch_index_shard_doc_number{").size());
+        assertSample(text, "doc_number", 7L, "logs", "1", "true", "node-a");
+    }
+
     public void testNullIndicesStatsIsIgnored() throws IOException {
         assertTrue(samples(collect(true, true, null), "opensearch_index_shard_").isEmpty());
     }
