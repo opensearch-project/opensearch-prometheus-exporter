@@ -30,6 +30,8 @@
 
 package org.opensearch.plugin.prometheus.collector;
 
+import org.opensearch.action.admin.cluster.stats.AnalysisStats;
+import org.opensearch.action.admin.cluster.stats.IndexFeatureStats;
 import org.opensearch.plugin.prometheus.action.ClusterStatsData;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.action.admin.cluster.node.stats.NodeStats;
@@ -63,6 +65,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.prometheus.client.Summary;
 
@@ -111,6 +114,7 @@ public class PrometheusMetricsCollector {
         registerFsMetrics();
         registerSearchBackpressureMetrics();
         registerESSettings();
+        registerClusterAnalysisMetrics();
     }
 
     private void registerClusterMetrics() {
@@ -1044,6 +1048,37 @@ public class PrometheusMetricsCollector {
     }
 
     @SuppressWarnings({"checkstyle:LineLength", "checkstyle:LeftCurly"})
+    private void registerClusterAnalysisMetrics() {
+        catalog.registerClusterGauge("cluster_analysis_usage_number",
+                "Number of times an analysis component is used by the indices of the cluster", "kind", "name");
+        catalog.registerClusterGauge("cluster_analysis_indices_number",
+                "Number of indices that use an analysis component", "kind", "name");
+    }
+
+    /**
+     * Exposes the "indices.analysis" statistics of the cluster stats API. The names are the types of the analysis components
+     * and the names of the built-in ones, not the names that users give their own components.
+     */
+    private void updateClusterAnalysisMetrics(@Nullable AnalysisStats stats) {
+        if (stats != null) {
+            setAnalysisGauges("char_filter_type", stats.getUsedCharFilterTypes());
+            setAnalysisGauges("tokenizer_type", stats.getUsedTokenizerTypes());
+            setAnalysisGauges("filter_type", stats.getUsedTokenFilterTypes());
+            setAnalysisGauges("analyzer_type", stats.getUsedAnalyzerTypes());
+            setAnalysisGauges("built_in_char_filter", stats.getUsedBuiltInCharFilters());
+            setAnalysisGauges("built_in_tokenizer", stats.getUsedBuiltInTokenizers());
+            setAnalysisGauges("built_in_filter", stats.getUsedBuiltInTokenFilters());
+            setAnalysisGauges("built_in_analyzer", stats.getUsedBuiltInAnalyzers());
+        }
+    }
+
+    private void setAnalysisGauges(String kind, Set<IndexFeatureStats> components) {
+        for (IndexFeatureStats component : components) {
+            catalog.setClusterGauge("cluster_analysis_usage_number", component.getCount(), kind, component.getName());
+            catalog.setClusterGauge("cluster_analysis_indices_number", component.getIndexCount(), kind, component.getName());
+        }
+    }
+
     private void updateESSettings(@Nullable ClusterStatsData stats) {
         if (stats != null) {
             catalog.setClusterGauge("cluster_routing_allocation_disk_threshold_enabled", Boolean.TRUE.equals(stats.getThresholdEnabled()) ? 1 : 0);
@@ -1081,6 +1116,25 @@ public class PrometheusMetricsCollector {
                               NodeStats[] nodeStats,
                               @Nullable IndicesStatsResponse indicesStats,
                               @Nullable ClusterStatsData clusterStatsData) {
+        updateMetrics(originNodeName, originNodeId, clusterHealthResponse, nodeStats, indicesStats, clusterStatsData, null);
+    }
+
+    /**
+     * Call this method to update the values of all the metrics that we want to capture.
+     * @param originNodeName name of the node that serves the metrics
+     * @param originNodeId id of the node that serves the metrics
+     * @param clusterHealthResponse cluster health
+     * @param nodeStats statistics of the nodes
+     * @param indicesStats statistics of the indices
+     * @param clusterStatsData selected cluster settings
+     * @param analysisStats analysis statistics of the cluster, null if they are not collected
+     */
+    public void updateMetrics(String originNodeName, String originNodeId,
+                              @Nullable ClusterHealthResponse clusterHealthResponse,
+                              NodeStats[] nodeStats,
+                              @Nullable IndicesStatsResponse indicesStats,
+                              @Nullable ClusterStatsData clusterStatsData,
+                              @Nullable AnalysisStats analysisStats) {
         Summary.Timer timer = catalog.startSummaryTimer(
                 new Tuple<>(originNodeName, originNodeId),
                 "metrics_generate_time_seconds");
@@ -1112,6 +1166,7 @@ public class PrometheusMetricsCollector {
         if (isPrometheusClusterSettings) {
             updateESSettings(clusterStatsData);
         }
+        updateClusterAnalysisMetrics(analysisStats);
 
         timer.observeDuration();
     }
