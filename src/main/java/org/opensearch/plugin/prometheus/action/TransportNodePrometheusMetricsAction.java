@@ -34,6 +34,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.opensearch.plugin.prometheus.collector.PrometheusSettings;
 import org.opensearch.OpenSearchException;
+import org.opensearch.action.ActionRunnable;
 import org.opensearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.action.admin.cluster.node.info.NodesInfoRequest;
@@ -43,10 +44,13 @@ import org.opensearch.action.admin.cluster.node.stats.NodesStatsRequest;
 import org.opensearch.action.admin.cluster.node.stats.NodesStatsResponse;
 import org.opensearch.action.admin.cluster.state.ClusterStateRequest;
 import org.opensearch.action.admin.cluster.state.ClusterStateResponse;
+import org.opensearch.action.admin.cluster.stats.AnalysisStats;
 import org.opensearch.action.admin.indices.stats.IndicesStatsRequest;
 import org.opensearch.action.admin.indices.stats.IndicesStatsResponse;
 import org.opensearch.action.support.ActionFilters;
 import org.opensearch.action.support.HandledTransportAction;
+import org.opensearch.cluster.ClusterState;
+import org.opensearch.cluster.metadata.Metadata;
 import org.opensearch.transport.client.Client;
 import org.opensearch.transport.client.Requests;
 import org.opensearch.common.Nullable;
@@ -55,6 +59,8 @@ import org.opensearch.common.settings.ClusterSettings;
 import org.opensearch.common.settings.Settings;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.tasks.Task;
+import org.opensearch.threadpool.ThreadPool;
+import org.opensearch.transport.Transports;
 import org.opensearch.transport.TransportService;
 
 /**
@@ -70,7 +76,11 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
     private final Settings settings;
     private final ClusterSettings clusterSettings;
     private final PrometheusSettings prometheusSettings;
+    private final ThreadPool threadPool;
     private final Logger logger = LogManager.getLogger(getClass());
+
+    // The analysis statistics are computed from the metadata of all indices, which does not change between most of the scrapes.
+    private volatile CachedAnalysisStats cachedAnalysisStats = null;
 
     /**
      * A constructor.
@@ -90,6 +100,7 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
         this.settings = settings;
         this.clusterSettings = clusterSettings;
         this.prometheusSettings = new PrometheusSettings(settings, clusterSettings);
+        this.threadPool = transportService.getThreadPool();
     }
 
     @Override
@@ -117,6 +128,9 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
         // read the state of prometheus dynamic settings only once at the beginning of the async request
         private final boolean isPrometheusIndices = prometheusSettings.getPrometheusIndices();
         private final boolean isPrometheusClusterSettings = prometheusSettings.getPrometheusClusterSettings();
+        private final boolean isPrometheusClusterAnalysis = prometheusSettings.getPrometheusClusterAnalysis();
+        // Both the cluster settings and the analysis statistics are taken from the cluster state
+        private final boolean isClusterStateNeeded = isPrometheusClusterSettings || isPrometheusClusterAnalysis;
         private final String prometheusNodesFilter = prometheusSettings.getNodesFilter();
 
         // All the requests are executed in sequential non-blocking order.
@@ -153,13 +167,35 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
             }
 
             // Cluster settings are pulled from the cluster manager node (hence local=false).
-            this.clusterStateRequest = isPrometheusClusterSettings ? Requests.clusterStateRequest()
+            this.clusterStateRequest = isClusterStateNeeded ? Requests.clusterStateRequest()
                     .clear().metadata(true).local(false) : null;
         }
 
         private void gatherRequests() {
+            if (!isPrometheusClusterAnalysis || clusterStateResponse == null) {
+                respond(null);
+                return;
+            }
+            ClusterState state = clusterStateResponse.getState();
+            AnalysisStats cached = cachedAnalysisStats(state.metadata());
+            if (cached != null) {
+                respond(cached);
+                return;
+            }
+            // Computing the statistics parses the mapping of every index. The callback of the cluster state request runs on a
+            // transport thread, which must not do that (core computes these statistics on the management thread pool as well).
+            try {
+                threadPool.executor(ThreadPool.Names.MANAGEMENT).execute(
+                        ActionRunnable.wrap(listener, l -> respond(computeAnalysisStats(state))));
+            } catch (Exception e) {
+                // for example, the management thread pool rejected the task
+                listener.onFailure(e);
+            }
+        }
+
+        private void respond(@Nullable AnalysisStats analysisStats) {
             listener.onResponse(buildResponse(clusterHealthResponse, localNodesInfoResponse, nodesStatsResponse, indicesStatsResponse,
-                    clusterStateResponse));
+                    clusterStateResponse, analysisStats));
         }
 
         private final ActionListener<ClusterStateResponse> clusterStateResponseActionListener =
@@ -181,7 +217,7 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
                 @Override
                 public void onResponse(IndicesStatsResponse response) {
                     indicesStatsResponse = response;
-                    if (isPrometheusClusterSettings) {
+                    if (isClusterStateNeeded) {
                         client.admin().cluster().state(clusterStateRequest, clusterStateResponseActionListener);
                     } else {
                         gatherRequests();
@@ -248,17 +284,57 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
                                                               NodesInfoResponse localNodesInfoResponse,
                                                               NodesStatsResponse nodesStats,
                                                               @Nullable IndicesStatsResponse indicesStats,
-                                                              @Nullable ClusterStateResponse clusterStateResponse) {
+                                                              @Nullable ClusterStateResponse clusterStateResponse,
+                                                              @Nullable AnalysisStats analysisStats) {
             NodePrometheusMetricsResponse response = new NodePrometheusMetricsResponse(
                     clusterHealth,
                     localNodesInfoResponse,
                     nodesStats.getNodes().toArray(new NodeStats[0]),
                     indicesStats, clusterStateResponse,
-                    settings, clusterSettings);
+                    settings, clusterSettings, analysisStats);
             if (logger.isTraceEnabled()) {
                 logger.trace("Return response: [{}]", response);
             }
             return response;
+        }
+    }
+
+    /**
+     * The analysis statistics of the cluster that have been computed for the same metadata, or null if there are none yet.
+     */
+    @Nullable
+    private AnalysisStats cachedAnalysisStats(Metadata metadata) {
+        CachedAnalysisStats cached = this.cachedAnalysisStats;
+        return cached != null && cached.isFor(metadata) ? cached.stats : null;
+    }
+
+    /**
+     * The analysis statistics of the cluster, the same as in the "indices.analysis" section of the cluster stats API.
+     * They are computed from the metadata of all indices (including a parse of every mapping), so the result is kept
+     * and reused as long as the metadata of the cluster does not change.
+     */
+    private AnalysisStats computeAnalysisStats(ClusterState state) {
+        assert Transports.assertNotTransportThread("Computing the analysis statistics parses the mapping of every index"
+                + " and is too slow for a transport thread");
+        Metadata metadata = state.metadata();
+        AnalysisStats stats = AnalysisStats.of(state);
+        this.cachedAnalysisStats = new CachedAnalysisStats(metadata.clusterUUID(), metadata.version(), stats);
+        return stats;
+    }
+
+    private static final class CachedAnalysisStats {
+        private final String clusterUuid;
+        private final long metadataVersion;
+        private final AnalysisStats stats;
+
+        private CachedAnalysisStats(String clusterUuid, long metadataVersion, AnalysisStats stats) {
+            this.clusterUuid = clusterUuid;
+            this.metadataVersion = metadataVersion;
+            this.stats = stats;
+        }
+
+        private boolean isFor(Metadata metadata) {
+            return metadataVersion == metadata.version() && clusterUuid.equals(metadata.clusterUUID());
         }
     }
 }

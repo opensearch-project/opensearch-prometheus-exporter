@@ -1,0 +1,144 @@
+---
+teardown:
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.cluster.analysis: null
+            prometheus.cluster.settings: null
+
+---
+"Analysis statistics are not exposed by default":
+  - do:
+      indices.create:
+        index: analysis_default
+        body:
+          settings:
+            number_of_shards: 1
+            number_of_replicas: 0
+            analysis:
+              analyzer:
+                my_analyzer:
+                  type: custom
+                  tokenizer: standard
+                  filter: [lowercase]
+          mappings:
+            properties:
+              title:
+                type: text
+                analyzer: my_analyzer
+
+  - do:
+      prometheus.metrics: {}
+
+  # The metrics are registered, as the other optional ones, but there are no samples.
+  - match:
+      $body: /.*\#\sTYPE\sopensearch_cluster_analysis_usage_number\sgauge.*/
+  - match:
+      $body: /.*\#\sTYPE\sopensearch_cluster_analysis_indices_number\sgauge.*/
+  - match:
+      $body: /(?s)\A(?!.*opensearch_cluster_analysis_usage_number\{).*/
+  - match:
+      $body: /(?s)\A(?!.*opensearch_cluster_analysis_indices_number\{).*/
+
+---
+"Analysis statistics are exposed when enabled":
+  - do:
+      indices.create:
+        index: analysis_one
+        body:
+          settings:
+            number_of_shards: 1
+            number_of_replicas: 0
+            analysis:
+              analyzer:
+                my_analyzer:
+                  type: custom
+                  tokenizer: standard
+                  filter: [lowercase, stop]
+          mappings:
+            properties:
+              title:
+                type: text
+                analyzer: english
+              body:
+                type: text
+                analyzer: my_analyzer
+
+  - do:
+      indices.create:
+        index: analysis_two
+        body:
+          settings:
+            number_of_shards: 1
+            number_of_replicas: 0
+            analysis:
+              analyzer:
+                other:
+                  type: custom
+                  tokenizer: standard
+                  filter: [lowercase]
+
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.cluster.analysis: true
+
+  - do:
+      prometheus.metrics: {}
+
+  # A custom analyzer is used twice, in two indices
+  - match:
+      $body: /.*opensearch_cluster_analysis_usage_number\{[^}]*kind="analyzer_type"[^}]*name="custom"[^}]*\}\s2\.0\n.*/
+  - match:
+      $body: /.*opensearch_cluster_analysis_indices_number\{[^}]*kind="analyzer_type"[^}]*name="custom"[^}]*\}\s2\.0\n.*/
+  - match:
+      $body: /.*opensearch_cluster_analysis_usage_number\{[^}]*kind="built_in_tokenizer"[^}]*name="standard"[^}]*\}\s2\.0\n.*/
+  # The "lowercase" filter is used in two indices, "stop" in one
+  - match:
+      $body: /.*opensearch_cluster_analysis_usage_number\{[^}]*kind="built_in_filter"[^}]*name="lowercase"[^}]*\}\s2\.0\n.*/
+  - match:
+      $body: /.*opensearch_cluster_analysis_indices_number\{[^}]*kind="built_in_filter"[^}]*name="stop"[^}]*\}\s1\.0\n.*/
+  # A field of the first index uses the built-in "english" analyzer
+  - match:
+      $body: /.*opensearch_cluster_analysis_usage_number\{[^}]*kind="built_in_analyzer"[^}]*name="english"[^}]*\}\s1\.0\n.*/
+  # The analyzer that an index defines itself is not a built-in one
+  - match:
+      $body: /(?s)\A(?!.*name="my_analyzer").*/
+
+---
+"Analysis statistics do not need the cluster settings metrics":
+  - do:
+      indices.create:
+        index: analysis_only
+        body:
+          settings:
+            number_of_shards: 1
+            number_of_replicas: 0
+            analysis:
+              analyzer:
+                my_analyzer:
+                  type: custom
+                  tokenizer: standard
+          mappings:
+            properties:
+              title:
+                type: text
+                analyzer: english
+
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.cluster.analysis: true
+            prometheus.cluster.settings: false
+
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: /.*opensearch_cluster_analysis_usage_number\{[^}]*kind="built_in_analyzer"[^}]*name="english"[^}]*\}\s1\.0\n.*/
+  # The cluster settings metrics are still switched off
+  - match:
+      $body: /(?s)\A(?!.*opensearch_cluster_routing_allocation_disk_threshold_enabled\{).*/

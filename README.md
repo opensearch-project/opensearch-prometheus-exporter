@@ -142,6 +142,30 @@ To disable exporting cluster settings use:
 prometheus.cluster.settings: false
 ```
 
+#### Cluster analysis statistics
+
+Whether to export which analyzers, tokenizers, token filters and character filters the indices of the cluster use, the same
+statistics as the `indices.analysis` section of the [cluster stats API](https://opensearch.org/docs/latest/api-reference/cluster-api/cluster-stats/).
+Default value: `false`.
+
+The statistics are computed from the settings and mappings of all indices, so they are off by default. The result is reused
+as long as the metadata of the cluster does not change.
+
+To enable exporting analysis statistics use:
+```
+prometheus.cluster.analysis: true
+```
+
+Two metrics are exported for every component, with the labels `kind` and `name`:
+
+* `opensearch_cluster_analysis_usage_number`: how many times the component is used,
+* `opensearch_cluster_analysis_indices_number`: in how many indices it is used.
+
+The `kind` is one of `char_filter_type`, `tokenizer_type`, `filter_type`, `analyzer_type` (the types of the components
+that indices define themselves, e.g. `custom`) or `built_in_char_filter`, `built_in_tokenizer`, `built_in_filter`,
+`built_in_analyzer` (the names of the built-in components that are used). The names that users give their own components
+are not exported.
+
 #### Nodes filter
 
 Metrics include statistics about individual OpenSearch nodes.
