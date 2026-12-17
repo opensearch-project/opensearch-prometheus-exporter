@@ -34,11 +34,15 @@ import org.opensearch.action.admin.cluster.stats.AnalysisStats;
 import org.opensearch.action.admin.cluster.stats.IndexFeatureStats;
 import org.opensearch.plugin.prometheus.action.ClusterStatsData;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
+import org.opensearch.Build;
+import org.opensearch.Version;
 import org.opensearch.action.admin.cluster.node.stats.NodeStats;
 import org.opensearch.action.admin.indices.stats.CommonStats;
 import org.opensearch.action.admin.indices.stats.IndexStats;
 import org.opensearch.action.admin.indices.stats.IndicesStatsResponse;
+import org.opensearch.action.admin.indices.stats.ShardStats;
 import org.opensearch.cluster.health.ClusterIndexHealth;
+import org.opensearch.cluster.routing.ShardRouting;
 import org.opensearch.cluster.node.DiscoveryNodeRole;
 import org.opensearch.common.Nullable;
 import org.opensearch.common.collect.Tuple;
@@ -76,6 +80,7 @@ public class PrometheusMetricsCollector {
 
     private final boolean isPrometheusClusterSettings;
     private final boolean isPrometheusIndices;
+    private final boolean isPrometheusShards;
     private final PrometheusMetricsCatalog catalog;
 
     /**
@@ -87,8 +92,23 @@ public class PrometheusMetricsCollector {
     public PrometheusMetricsCollector(PrometheusMetricsCatalog catalog,
                                       boolean isPrometheusIndices,
                                       boolean isPrometheusClusterSettings) {
+        this(catalog, isPrometheusIndices, false, isPrometheusClusterSettings);
+    }
+
+    /**
+     * A constructor.
+     * @param catalog {@link PrometheusMetricsCatalog}
+     * @param isPrometheusIndices boolean flag for index level metric
+     * @param isPrometheusShards boolean flag for shard level metric (only used when index level metrics are enabled)
+     * @param isPrometheusClusterSettings boolean flag cluster settings metrics
+     */
+    public PrometheusMetricsCollector(PrometheusMetricsCatalog catalog,
+                                      boolean isPrometheusIndices,
+                                      boolean isPrometheusShards,
+                                      boolean isPrometheusClusterSettings) {
         this.isPrometheusClusterSettings = isPrometheusClusterSettings;
         this.isPrometheusIndices = isPrometheusIndices;
+        this.isPrometheusShards = isPrometheusShards;
         this.catalog = catalog;
     }
 
@@ -102,6 +122,7 @@ public class PrometheusMetricsCollector {
         registerNodeMetrics();
         registerIndicesMetrics();
         registerPerIndexMetrics();
+        registerPerShardMetrics();
         registerTransportMetrics();
         registerHTTPMetrics();
         registerThreadPoolMetrics();
@@ -113,6 +134,8 @@ public class PrometheusMetricsCollector {
         registerOsMetrics();
         registerFsMetrics();
         registerSearchBackpressureMetrics();
+        registerVersionMetrics();
+        registerExporterBuildMetrics();
         registerESSettings();
         registerClusterAnalysisMetrics();
     }
@@ -151,7 +174,7 @@ public class PrometheusMetricsCollector {
             catalog.setClusterGauge("cluster_shards_number", chr.getUnassignedShards(), "unassigned");
 
             catalog.setClusterGauge("cluster_pending_tasks_number", chr.getNumberOfPendingTasks());
-            catalog.setClusterGauge("cluster_task_max_waiting_time_seconds", chr.getTaskMaxWaitingTime().getSeconds());
+            catalog.setClusterGauge("cluster_task_max_waiting_time_seconds", chr.getTaskMaxWaitingTime().getMillis() / 1000.0);
 
             catalog.setClusterGauge("cluster_is_timedout_bool", chr.isTimedOut() ? 1 : 0);
 
@@ -242,6 +265,17 @@ public class PrometheusMetricsCollector {
         catalog.registerNodeGauge("indices_refresh_total_count", "Count of refreshes");
         catalog.registerNodeGauge("indices_refresh_total_time_seconds", "Time spent while refreshes");
         catalog.registerNodeGauge("indices_refresh_listeners_number", "Number of refresh listeners");
+        catalog.registerNodeGauge("indices_refresh_external_total_count", "Count of external refreshes");
+        catalog.registerNodeGauge("indices_refresh_external_total_time_seconds", "Time spent while external refreshes");
+
+        catalog.registerNodeGauge("indices_translog_operations_number", "Current number of translog operations");
+        catalog.registerNodeGauge("indices_translog_size_bytes", "Translog size");
+        catalog.registerNodeGauge("indices_translog_uncommitted_operations_number", "Current number of uncommitted translog operations");
+        catalog.registerNodeGauge("indices_translog_uncommitted_size_bytes", "Translog uncommitted size");
+
+        catalog.registerNodeGauge("indices_warmer_current_number", "Current number of warmer");
+        catalog.registerNodeGauge("indices_warmer_time_seconds", "Time spent during warmers");
+        catalog.registerNodeGauge("indices_warmer_count", "Counter of warmers");
 
         catalog.registerNodeGauge("indices_flush_total_count", "Count of flushes");
         catalog.registerNodeGauge("indices_flush_total_time_seconds", "Total time spent while flushes");
@@ -292,15 +326,15 @@ public class PrometheusMetricsCollector {
             catalog.setNodeGauge(nodeInfo,"indices_indexing_delete_count", idx.getIndexing().getTotal().getDeleteCount());
             catalog.setNodeGauge(nodeInfo,"indices_indexing_delete_current_number", idx.getIndexing().getTotal().getDeleteCurrent());
             catalog.setNodeGauge(nodeInfo,"indices_indexing_delete_time_seconds",
-                    idx.getIndexing().getTotal().getDeleteTime().seconds());
+                    idx.getIndexing().getTotal().getDeleteTime().millis() / 1000.0);
             catalog.setNodeGauge(nodeInfo,"indices_indexing_index_count", idx.getIndexing().getTotal().getIndexCount());
             catalog.setNodeGauge(nodeInfo,"indices_indexing_index_current_number", idx.getIndexing().getTotal().getIndexCurrent());
             catalog.setNodeGauge(nodeInfo,"indices_indexing_index_failed_count", idx.getIndexing().getTotal().getIndexFailedCount());
-            catalog.setNodeGauge(nodeInfo,"indices_indexing_index_time_seconds", idx.getIndexing().getTotal().getIndexTime().seconds());
+            catalog.setNodeGauge(nodeInfo,"indices_indexing_index_time_seconds", idx.getIndexing().getTotal().getIndexTime().millis() / 1000.0);
             catalog.setNodeGauge(nodeInfo,"indices_indexing_noop_update_count", idx.getIndexing().getTotal().getNoopUpdateCount());
             catalog.setNodeGauge(nodeInfo,"indices_indexing_is_throttled_bool", idx.getIndexing().getTotal().isThrottled() ? 1 : 0);
             catalog.setNodeGauge(nodeInfo,"indices_indexing_throttle_time_seconds",
-                    idx.getIndexing().getTotal().getThrottleTime().seconds());
+                    idx.getIndexing().getTotal().getThrottleTime().millis() / 1000.0);
 
             catalog.setNodeGauge(nodeInfo,"indices_get_count", idx.getGet().getCount());
             catalog.setNodeGauge(nodeInfo,"indices_get_time_seconds", idx.getGet().getTimeInMillis() / 1000.0);
@@ -347,6 +381,19 @@ public class PrometheusMetricsCollector {
             catalog.setNodeGauge(nodeInfo,"indices_refresh_total_count", idx.getRefresh().getTotal());
             catalog.setNodeGauge(nodeInfo,"indices_refresh_total_time_seconds", idx.getRefresh().getTotalTimeInMillis() / 1000.0);
             catalog.setNodeGauge(nodeInfo,"indices_refresh_listeners_number", idx.getRefresh().getListeners());
+            catalog.setNodeGauge(nodeInfo,"indices_refresh_external_total_count", idx.getRefresh().getExternalTotal());
+            catalog.setNodeGauge(nodeInfo,"indices_refresh_external_total_time_seconds",
+                    idx.getRefresh().getExternalTotalTimeInMillis() / 1000.0);
+
+            catalog.setNodeGauge(nodeInfo,"indices_translog_operations_number", idx.getTranslog().estimatedNumberOfOperations());
+            catalog.setNodeGauge(nodeInfo,"indices_translog_size_bytes", idx.getTranslog().getTranslogSizeInBytes());
+            catalog.setNodeGauge(nodeInfo,"indices_translog_uncommitted_operations_number",
+                    idx.getTranslog().getUncommittedOperations());
+            catalog.setNodeGauge(nodeInfo,"indices_translog_uncommitted_size_bytes", idx.getTranslog().getUncommittedSizeInBytes());
+
+            catalog.setNodeGauge(nodeInfo,"indices_warmer_current_number", idx.getWarmer().current());
+            catalog.setNodeGauge(nodeInfo,"indices_warmer_time_seconds", idx.getWarmer().totalTimeInMillis() / 1000.0);
+            catalog.setNodeGauge(nodeInfo,"indices_warmer_count", idx.getWarmer().total());
 
             catalog.setNodeGauge(nodeInfo,"indices_flush_total_count", idx.getFlush().getTotal());
             catalog.setNodeGauge(nodeInfo,"indices_flush_total_time_seconds", idx.getFlush().getTotalTimeInMillis() / 1000.0);
@@ -381,7 +428,7 @@ public class PrometheusMetricsCollector {
 
             catalog.setNodeGauge(nodeInfo,"indices_recovery_current_number", idx.getRecoveryStats().currentAsSource(), "source");
             catalog.setNodeGauge(nodeInfo,"indices_recovery_current_number", idx.getRecoveryStats().currentAsTarget(), "target");
-            catalog.setNodeGauge(nodeInfo,"indices_recovery_throttle_time_seconds", idx.getRecoveryStats().throttleTime().getSeconds());
+            catalog.setNodeGauge(nodeInfo,"indices_recovery_throttle_time_seconds", idx.getRecoveryStats().throttleTime().getMillis() / 1000.0);
         }
     }
 
@@ -442,6 +489,9 @@ public class PrometheusMetricsCollector {
         catalog.registerClusterGauge("index_refresh_total_count", "Count of refreshes", "index", "context");
         catalog.registerClusterGauge("index_refresh_total_time_seconds", "Time spent while refreshes", "index", "context");
         catalog.registerClusterGauge("index_refresh_listeners_number", "Number of refresh listeners", "index", "context");
+        catalog.registerClusterGauge("index_refresh_external_total_count", "Count of external refreshes", "index", "context");
+        catalog.registerClusterGauge("index_refresh_external_total_time_seconds", "Time spent while external refreshes",
+                "index", "context");
 
         catalog.registerClusterGauge("index_flush_total_count", "Count of flushes", "index", "context");
         catalog.registerClusterGauge("index_flush_total_time_seconds", "Total time spent while flushes", "index", "context");
@@ -511,6 +561,41 @@ public class PrometheusMetricsCollector {
         }
     }
 
+    private void registerPerShardMetrics() {
+        catalog.registerClusterGauge("index_shard_doc_number", "Number of documents in the shard copy",
+                "index", "shard", "primary", "nodeid");
+        catalog.registerClusterGauge("index_shard_doc_deleted_number", "Number of deleted documents in the shard copy",
+                "index", "shard", "primary", "nodeid");
+        catalog.registerClusterGauge("index_shard_store_size_bytes", "Store size of the shard copy in bytes",
+                "index", "shard", "primary", "nodeid");
+    }
+
+    private void updatePerShardMetrics(@Nullable IndicesStatsResponse isr) {
+        if (isr == null) {
+            return;
+        }
+        for (ShardStats shardStats : isr.getShards()) {
+            ShardRouting routing = shardStats.getShardRouting();
+            CommonStats stats = shardStats.getStats();
+            if (routing == null || stats == null || routing.currentNodeId() == null) {
+                continue;
+            }
+            String[] labels = {
+                    routing.getIndexName(),
+                    String.valueOf(routing.id()),
+                    String.valueOf(routing.primary()),
+                    routing.currentNodeId()
+            };
+            if (stats.getDocs() != null) {
+                catalog.setClusterGauge("index_shard_doc_number", stats.getDocs().getCount(), labels);
+                catalog.setClusterGauge("index_shard_doc_deleted_number", stats.getDocs().getDeleted(), labels);
+            }
+            if (stats.getStore() != null) {
+                catalog.setClusterGauge("index_shard_store_size_bytes", stats.getStore().getSizeInBytes(), labels);
+            }
+        }
+    }
+
     @SuppressWarnings("checkstyle:LineLength")
     private void updatePerIndexContextMetrics(String indexName, String context, CommonStats idx) {
         catalog.setClusterGauge("index_doc_number", idx.getDocs().getCount(), indexName, context);
@@ -520,14 +605,14 @@ public class PrometheusMetricsCollector {
 
         catalog.setClusterGauge("index_indexing_delete_count", idx.getIndexing().getTotal().getDeleteCount(), indexName, context);
         catalog.setClusterGauge("index_indexing_delete_current_number", idx.getIndexing().getTotal().getDeleteCurrent(), indexName, context);
-        catalog.setClusterGauge("index_indexing_delete_time_seconds", idx.getIndexing().getTotal().getDeleteTime().seconds(), indexName, context);
+        catalog.setClusterGauge("index_indexing_delete_time_seconds", idx.getIndexing().getTotal().getDeleteTime().millis() / 1000.0, indexName, context);
         catalog.setClusterGauge("index_indexing_index_count", idx.getIndexing().getTotal().getIndexCount(), indexName, context);
         catalog.setClusterGauge("index_indexing_index_current_number", idx.getIndexing().getTotal().getIndexCurrent(), indexName, context);
         catalog.setClusterGauge("index_indexing_index_failed_count", idx.getIndexing().getTotal().getIndexFailedCount(), indexName, context);
-        catalog.setClusterGauge("index_indexing_index_time_seconds", idx.getIndexing().getTotal().getIndexTime().seconds(), indexName, context);
+        catalog.setClusterGauge("index_indexing_index_time_seconds", idx.getIndexing().getTotal().getIndexTime().millis() / 1000.0, indexName, context);
         catalog.setClusterGauge("index_indexing_noop_update_count", idx.getIndexing().getTotal().getNoopUpdateCount(), indexName, context);
         catalog.setClusterGauge("index_indexing_is_throttled_bool", idx.getIndexing().getTotal().isThrottled() ? 1 : 0, indexName, context);
-        catalog.setClusterGauge("index_indexing_throttle_time_seconds", idx.getIndexing().getTotal().getThrottleTime().seconds(), indexName, context);
+        catalog.setClusterGauge("index_indexing_throttle_time_seconds", idx.getIndexing().getTotal().getThrottleTime().millis() / 1000.0, indexName, context);
 
         catalog.setClusterGauge("index_get_count", idx.getGet().getCount(), indexName, context);
         catalog.setClusterGauge("index_get_time_seconds", idx.getGet().getTimeInMillis() / 1000.0, indexName, context);
@@ -564,6 +649,9 @@ public class PrometheusMetricsCollector {
         catalog.setClusterGauge("index_refresh_total_count", idx.getRefresh().getTotal(), indexName, context);
         catalog.setClusterGauge("index_refresh_total_time_seconds", idx.getRefresh().getTotalTimeInMillis() / 1000.0, indexName, context);
         catalog.setClusterGauge("index_refresh_listeners_number", idx.getRefresh().getListeners(), indexName, context);
+        catalog.setClusterGauge("index_refresh_external_total_count", idx.getRefresh().getExternalTotal(), indexName, context);
+        catalog.setClusterGauge("index_refresh_external_total_time_seconds",
+                idx.getRefresh().getExternalTotalTimeInMillis() / 1000.0, indexName, context);
 
         catalog.setClusterGauge("index_flush_total_count", idx.getFlush().getTotal(), indexName, context);
         catalog.setClusterGauge("index_flush_total_time_seconds", idx.getFlush().getTotalTimeInMillis() / 1000.0, indexName, context);
@@ -601,7 +689,7 @@ public class PrometheusMetricsCollector {
 
         catalog.setClusterGauge("index_recovery_current_number", idx.getRecoveryStats().currentAsSource(), "source", indexName, context);
         catalog.setClusterGauge("index_recovery_current_number", idx.getRecoveryStats().currentAsTarget(), "target", indexName, context);
-        catalog.setClusterGauge("index_recovery_throttle_time_seconds", idx.getRecoveryStats().throttleTime().getSeconds(), indexName, context);
+        catalog.setClusterGauge("index_recovery_throttle_time_seconds", idx.getRecoveryStats().throttleTime().getMillis() / 1000.0, indexName, context);
 
         catalog.setClusterGauge("index_translog_operations_number", idx.getTranslog().estimatedNumberOfOperations(), indexName, context);
         catalog.setClusterGauge("index_translog_size_bytes", idx.getTranslog().getTranslogSizeInBytes(), indexName, context);
@@ -609,7 +697,7 @@ public class PrometheusMetricsCollector {
         catalog.setClusterGauge("index_translog_uncommitted_size_bytes", idx.getTranslog().getUncommittedSizeInBytes(), indexName, context);
 
         catalog.setClusterGauge("index_warmer_current_number", idx.getWarmer().current(), indexName, context);
-        catalog.setClusterGauge("index_warmer_time_seconds", idx.getWarmer().totalTimeInMillis(), indexName, context);
+        catalog.setClusterGauge("index_warmer_time_seconds", idx.getWarmer().totalTimeInMillis() / 1000.0, indexName, context);
         catalog.setClusterGauge("index_warmer_count", idx.getWarmer().total(), indexName, context);
     }
 
@@ -758,7 +846,7 @@ public class PrometheusMetricsCollector {
     private void updateProcessMetrics(Tuple<String, String> nodeInfo, ProcessStats ps) {
         if (ps != null) {
             catalog.setNodeGauge(nodeInfo, "process_cpu_percent", ps.getCpu().getPercent());
-            catalog.setNodeGauge(nodeInfo, "process_cpu_time_seconds", ps.getCpu().getTotal().getSeconds());
+            catalog.setNodeGauge(nodeInfo, "process_cpu_time_seconds", ps.getCpu().getTotal().getMillis() / 1000.0);
 
             catalog.setNodeGauge(nodeInfo, "process_mem_total_virtual_bytes", ps.getMem().getTotalVirtual().getBytes());
 
@@ -822,7 +910,7 @@ public class PrometheusMetricsCollector {
             for (JvmStats.GarbageCollector gc : jvm.getGc().getCollectors()) {
                 String name = gc.getName();
                 catalog.setNodeGauge(nodeInfo, "jvm_gc_collection_count", gc.getCollectionCount(), name);
-                catalog.setNodeGauge(nodeInfo, "jvm_gc_collection_time_seconds", gc.getCollectionTime().getSeconds(), name);
+                catalog.setNodeGauge(nodeInfo, "jvm_gc_collection_time_seconds", gc.getCollectionTime().getMillis() / 1000.0, name);
             }
 
             for (JvmStats.BufferPool bp : jvm.getBufferPools()) {
@@ -1031,6 +1119,51 @@ public class PrometheusMetricsCollector {
         }
     }
 
+    private void registerVersionMetrics() {
+        catalog.registerNodeGauge("version_info",
+                "Constant 1, labelled with the version and build of the node that served the scrape (as returned by GET /)",
+                "cluster_uuid", "version", "distribution", "build_type", "build_hash", "build_date", "lucene_version");
+    }
+
+    /**
+     * Update the version metric of the originating node, which is the node that served the scrape. The labels carry
+     * the same values as the {@code GET /} API of that node.
+     *
+     * @param originNodeName Originating node name.
+     * @param originNodeId   Originating node ID.
+     * @param clusterUUID    Cluster UUID as known by the originating node.
+     * @param version        Version of the originating node.
+     * @param build          Build of the originating node.
+     */
+    public void updateVersionMetrics(String originNodeName, String originNodeId, String clusterUUID,
+                                     @Nullable Version version, @Nullable Build build) {
+        if (version == null || build == null) {
+            return;
+        }
+        catalog.setNodeGauge(new Tuple<>(originNodeName, originNodeId), "version_info", 1,
+                clusterUUID, build.getQualifiedVersion(), build.getDistribution(), build.type().displayName(),
+                build.hash(), build.date(), version.luceneVersion.toString());
+    }
+
+    private void registerExporterBuildMetrics() {
+        catalog.registerNodeGauge("exporter_build_info",
+                "Constant 1, labelled with the version and git revision of the exporter plugin and the Java runtime version "
+                        + "of the node that served the scrape",
+                "version", "revision", "java_version");
+    }
+
+    /**
+     * Update the exporter build metric of the originating node, which is the node that served the scrape.
+     *
+     * @param originNodeName Originating node name.
+     * @param originNodeId   Originating node ID.
+     * @param buildInfo      Build information of the exporter plugin.
+     */
+    public void updateExporterBuildMetrics(String originNodeName, String originNodeId, ExporterBuildInfo buildInfo) {
+        catalog.setNodeGauge(new Tuple<>(originNodeName, originNodeId), "exporter_build_info", 1,
+                buildInfo.getVersion(), buildInfo.getRevision(), Runtime.version().toString());
+    }
+
     @SuppressWarnings("checkstyle:LineLength")
     private void registerESSettings() {
         catalog.registerClusterGauge("cluster_routing_allocation_disk_threshold_enabled", "Disk allocation decider is enabled");
@@ -1045,6 +1178,7 @@ public class PrometheusMetricsCollector {
         //
         catalog.registerClusterGauge("cluster_routing_allocation_enabled",
                 "Cluster shard routing allocation mode (0=all, 1=primaries, 2=new_primaries, 3=none)");
+        catalog.registerClusterGauge("cluster_max_shards_per_node", "Maximum number of primary and replica shards allowed per node");
     }
 
     @SuppressWarnings({"checkstyle:LineLength", "checkstyle:LeftCurly"})
@@ -1096,6 +1230,8 @@ public class PrometheusMetricsCollector {
             // Default to 0 (all) when unset, matching OpenSearch's default and the ES exporter output.
             Integer shardAllocation = stats.getShardAllocation();
             catalog.setClusterGauge("cluster_routing_allocation_enabled", shardAllocation != null ? shardAllocation : 0);
+            //
+            if (stats.getMaxShardsPerNode() != null) { catalog.setClusterGauge("cluster_max_shards_per_node", stats.getMaxShardsPerNode()); }
         }
     }
 
@@ -1162,6 +1298,9 @@ public class PrometheusMetricsCollector {
         }
         if (isPrometheusIndices) {
             updatePerIndexMetrics(clusterHealthResponse, indicesStats);
+            if (isPrometheusShards) {
+                updatePerShardMetrics(indicesStats);
+            }
         }
         if (isPrometheusClusterSettings) {
             updateESSettings(clusterStatsData);
