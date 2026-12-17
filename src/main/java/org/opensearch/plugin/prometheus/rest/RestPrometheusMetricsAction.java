@@ -36,6 +36,7 @@ import static org.opensearch.rest.RestRequest.Method.GET;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.opensearch.action.admin.cluster.node.info.NodeInfo;
+import org.opensearch.plugin.prometheus.collector.ExporterBuildInfo;
 import org.opensearch.plugin.prometheus.collector.PrometheusMetricsCatalog;
 import org.opensearch.plugin.prometheus.collector.PrometheusMetricsCollector;
 import org.opensearch.plugin.prometheus.collector.PrometheusSettings;
@@ -157,6 +158,7 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                             NodeInfo localNodeInfo = response.getLocalNodesInfoResponse().getNodes().get(0);
                             collector.updateVersionMetrics(nodeName, nodeId, response.getClusterUUID(),
                                     localNodeInfo.getVersion(), localNodeInfo.getBuild());
+                            collector.updateExporterBuildMetrics(nodeName, nodeId, ExporterBuildInfo.current());
                             textContent = collector.getTextContent() + actionMetricsTextContent(clusterName, nodeName, nodeId);
                         } catch (Exception ex) {
                             // We use try-catch block to catch exception from Prometheus catalog and collector processing
