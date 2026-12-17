@@ -1118,7 +1118,7 @@ public class PrometheusMetricsCollector {
     private void registerVersionMetrics() {
         catalog.registerNodeGauge("version_info",
                 "Constant 1, labelled with the version and build of the node that served the scrape (as returned by GET /)",
-                "cluster_uuid", "version", "distribution", "build_type", "build_hash", "build_date", "lucene_version");
+                "version", "distribution", "build_type", "build_hash", "build_date", "lucene_version");
     }
 
     /**
@@ -1127,17 +1127,16 @@ public class PrometheusMetricsCollector {
      *
      * @param originNodeName Originating node name.
      * @param originNodeId   Originating node ID.
-     * @param clusterUUID    Cluster UUID as known by the originating node.
      * @param version        Version of the originating node.
      * @param build          Build of the originating node.
      */
-    public void updateVersionMetrics(String originNodeName, String originNodeId, String clusterUUID,
+    public void updateVersionMetrics(String originNodeName, String originNodeId,
                                      @Nullable Version version, @Nullable Build build) {
         if (version == null || build == null) {
             return;
         }
         catalog.setNodeGauge(new Tuple<>(originNodeName, originNodeId), "version_info", 1,
-                clusterUUID, build.getQualifiedVersion(), build.getDistribution(), build.type().displayName(),
+                build.getQualifiedVersion(), build.getDistribution(), build.type().displayName(),
                 build.hash(), build.date(), version.luceneVersion.toString());
     }
 

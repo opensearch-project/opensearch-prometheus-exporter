@@ -34,7 +34,7 @@
         \# \s TYPE \s opensearch_index_refresh_external_total_count \s gauge \n
         (
           opensearch_index_refresh_external_total_count\{
-              cluster="yamlRestTest",index="twitter",context="(primaries|total)"
+              cluster="yamlRestTest",cluster_uuid="[^"]+",index="twitter",context="(primaries|total)"
           ,\} \s+ [1-9]\d*\.\d+ \n?
         ){2}
         .*/
@@ -46,7 +46,7 @@
         \# \s TYPE \s opensearch_index_refresh_external_total_time_seconds \s gauge \n
         (
           opensearch_index_refresh_external_total_time_seconds\{
-              cluster="yamlRestTest",index="twitter",context="(primaries|total)"
+              cluster="yamlRestTest",cluster_uuid="[^"]+",index="twitter",context="(primaries|total)"
           ,\} \s+ \d+\.\d+(E-?\d+)? \n?
         ){2}
         .*/
@@ -56,7 +56,7 @@
       $body: |
         /.*
         opensearch_indices_refresh_external_total_count\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+ \n?
         .*/
 
@@ -64,7 +64,7 @@
       $body: |
         /.*
         opensearch_indices_refresh_external_total_time_seconds\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+(E-?\d+)? \n?
         .*/
 
@@ -73,7 +73,7 @@
       $body: |
         /.*
         opensearch_indices_translog_operations_number\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+ \n?
         .*/
 
@@ -81,7 +81,7 @@
       $body: |
         /.*
         opensearch_indices_translog_size_bytes\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+(E\d+)? \n?
         .*/
 
@@ -89,7 +89,7 @@
       $body: |
         /.*
         opensearch_indices_translog_uncommitted_operations_number\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+ \n?
         .*/
 
@@ -97,7 +97,7 @@
       $body: |
         /.*
         opensearch_indices_translog_uncommitted_size_bytes\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+(E\d+)? \n?
         .*/
 
@@ -106,7 +106,7 @@
       $body: |
         /.*
         opensearch_indices_warmer_count\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+ \n?
         .*/
 
@@ -114,7 +114,7 @@
       $body: |
         /.*
         opensearch_indices_warmer_current_number\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+ \n?
         .*/
 
@@ -122,7 +122,7 @@
       $body: |
         /.*
         opensearch_indices_warmer_time_seconds\{
-            cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",
+            cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",
         \} \s+ \d+\.\d+(E-?\d+)? \n?
         .*/
 

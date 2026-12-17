@@ -26,7 +26,8 @@
         \# \s HELP \s opensearch_cluster_max_shards_per_node (\s|\w|\d)+ \n
         \# \s TYPE \s opensearch_cluster_max_shards_per_node \s gauge \n
         opensearch_cluster_max_shards_per_node\{
-            cluster="yamlRestTest"
+            cluster="yamlRestTest",
+            cluster_uuid="[^"]+"
         \,} \s 1000\.0 \n?
         .*/
 
@@ -58,7 +59,8 @@
         \# \s HELP \s opensearch_cluster_max_shards_per_node (\s|\w|\d)+ \n
         \# \s TYPE \s opensearch_cluster_max_shards_per_node \s gauge \n
         opensearch_cluster_max_shards_per_node\{
-            cluster="yamlRestTest"
+            cluster="yamlRestTest",
+            cluster_uuid="[^"]+"
         \,} \s 500\.0 \n?
         .*/
 
@@ -90,7 +92,8 @@
         \# \s HELP \s opensearch_cluster_max_shards_per_node (\s|\w|\d)+ \n
         \# \s TYPE \s opensearch_cluster_max_shards_per_node \s gauge \n
         opensearch_cluster_max_shards_per_node\{
-            cluster="yamlRestTest"
+            cluster="yamlRestTest",
+            cluster_uuid="[^"]+"
         \,} \s 200\.0 \n?
         .*/
 
@@ -123,7 +126,8 @@
         \# \s HELP \s opensearch_cluster_max_shards_per_node (\s|\w|\d)+ \n
         \# \s TYPE \s opensearch_cluster_max_shards_per_node \s gauge \n
         opensearch_cluster_max_shards_per_node\{
-            cluster="yamlRestTest"
+            cluster="yamlRestTest",
+            cluster_uuid="[^"]+"
         \,} \s 200\.0 \n?
         .*/
 
@@ -156,6 +160,7 @@
         \# \s HELP \s opensearch_cluster_max_shards_per_node (\s|\w|\d)+ \n
         \# \s TYPE \s opensearch_cluster_max_shards_per_node \s gauge \n
         opensearch_cluster_max_shards_per_node\{
-            cluster="yamlRestTest"
+            cluster="yamlRestTest",
+            cluster_uuid="[^"]+"
         \,} \s 1000\.0 \n?
         .*/

@@ -87,9 +87,9 @@ that node:
 
 | Metric | Additional labels | Value |
 | --- | --- | --- |
-| `opensearch_version_info` | `cluster_uuid`, `version`, `distribution`, `build_type`, `build_hash`, `build_date`, `lucene_version` | Always 1 |
+| `opensearch_version_info` | `version`, `distribution`, `build_type`, `build_hash`, `build_date`, `lucene_version` | Always 1 |
 
-The metric also has the standard `cluster`, `node`, and `nodeid` labels. It is reported
+The metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. It is reported
 only for the node that served the scrape, whatever the [nodes filter](#nodes-filter). When
 Prometheus scrapes every node, it shows the version of each node, for example to spot
 nodes left behind during a rolling upgrade:

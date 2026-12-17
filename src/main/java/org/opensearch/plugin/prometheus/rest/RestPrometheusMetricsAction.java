@@ -162,7 +162,7 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                                     nodeName, nodeId, response.getClusterHealth(), response.getNodeStats(),
                                     response.getIndicesStats(), response.getClusterStatsData());
                             NodeInfo localNodeInfo = response.getLocalNodesInfoResponse().getNodes().get(0);
-                            collector.updateVersionMetrics(nodeName, nodeId, response.getClusterUUID(),
+                            collector.updateVersionMetrics(nodeName, nodeId,
                                     localNodeInfo.getVersion(), localNodeInfo.getBuild());
                             collector.updateExporterBuildMetrics(nodeName, nodeId, ExporterBuildInfo.current());
                             textContent = collector.getTextContent() + actionMetricsTextContent(clusterName, clusterUuid, nodeName, nodeId);

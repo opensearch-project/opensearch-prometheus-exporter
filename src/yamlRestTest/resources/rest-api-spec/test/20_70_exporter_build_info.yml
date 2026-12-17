@@ -13,4 +13,4 @@
   - match:
       $body: /.*\#\sTYPE\sopensearch_exporter_build_info\sgauge\n.*/
   - match:
-      $body: /.*opensearch_exporter_build_info\{cluster="yamlRestTest",node="[^"]+",nodeid="[^"]+",version="${plugin_version}",revision="([0-9a-f]{40}|unknown)",java_version="[^"]+",\}\s1\.0\n.*/
+      $body: /.*opensearch_exporter_build_info\{cluster="yamlRestTest",cluster_uuid="[^"]+",node="[^"]+",nodeid="[^"]+",version="${plugin_version}",revision="([0-9a-f]{40}|unknown)",java_version="[^"]+",\}\s1\.0\n.*/
