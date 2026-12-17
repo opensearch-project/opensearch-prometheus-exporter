@@ -1154,6 +1154,7 @@ public class PrometheusMetricsCollector {
         //
         catalog.registerClusterGauge("cluster_routing_allocation_enabled",
                 "Cluster shard routing allocation mode (0=all, 1=primaries, 2=new_primaries, 3=none)");
+        catalog.registerClusterGauge("cluster_max_shards_per_node", "Maximum number of primary and replica shards allowed per node");
     }
 
     @SuppressWarnings({"checkstyle:LineLength", "checkstyle:LeftCurly"})
@@ -1174,6 +1175,8 @@ public class PrometheusMetricsCollector {
             // Default to 0 (all) when unset, matching OpenSearch's default and the ES exporter output.
             Integer shardAllocation = stats.getShardAllocation();
             catalog.setClusterGauge("cluster_routing_allocation_enabled", shardAllocation != null ? shardAllocation : 0);
+            //
+            if (stats.getMaxShardsPerNode() != null) { catalog.setClusterGauge("cluster_max_shards_per_node", stats.getMaxShardsPerNode()); }
         }
     }
 
