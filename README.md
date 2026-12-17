@@ -45,6 +45,7 @@ This plugin was started as a fork of the Prometheus exporter for Elasticsearch®
     - Circuit Breaker
     - Search Backpressure
 - Indices status
+- Shard status (opt-in, see [Shard level metrics](#shard-level-metrics))
 - Cluster settings (notably [disk watermarks](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-routing-and-allocation-settings) that can be updated dynamically, and the shard routing allocation mode `cluster.routing.allocation.enable` exposed as `opensearch_cluster_routing_allocation_enabled` with values `0=all`, `1=primaries`, `2=new_primaries`, `3=none`)
 
 ### Search backpressure metrics
@@ -132,6 +133,68 @@ If you do not need detailed index level metrics **it is recommended to disable i
 ```
 prometheus.indices: false
 ```
+
+#### Shard level metrics
+
+Whether to export shard level metrics or not. Default value: `false`.
+
+Shard level metrics are exported for every shard copy (primary and replica) of the indices selected by the
+[indices filter](#indices-filter), so they can produce many more time series than index level metrics
+(see [Number of time series](#number-of-time-series)).
+They are only exported when [index level metrics](#index-level-metrics) are enabled as well.
+
+To enable shard level metrics use:
+```
+prometheus.shards: true
+```
+
+| Metric | Value |
+| --- | --- |
+| `opensearch_index_shard_doc_number` | Number of documents in the shard copy |
+| `opensearch_index_shard_doc_deleted_number` | Number of deleted documents in the shard copy |
+| `opensearch_index_shard_store_size_bytes` | Store size of the shard copy in bytes |
+
+Every metric has the `cluster`, `index`, `shard` (shard number), `primary` (`true` or `false`) and `nodeid`
+(ID of the node holding the shard copy) labels.
+The document count is the Lucene document count of the shard, which includes nested documents. This makes it
+suitable for alerting before a shard reaches the Lucene limit of 2,147,483,519 documents per shard, for example:
+```
+max by (cluster, index, shard) (opensearch_index_shard_doc_number + opensearch_index_shard_doc_deleted_number) > 2e9
+```
+
+##### Number of time series
+
+Every node returns the shard level metrics of the whole cluster, not only of its own shard copies, and all nodes
+return the same label values. Index level metrics work the same way. Prometheus adds target labels such as
+`instance` at scrape time, so when it scrapes N nodes it stores N copies of every series. For example, with 5,000
+shard copies and 10 scraped nodes, the three shard level metrics add 150,000 series.
+
+On large clusters, scrape the index and shard level metrics from a single target per cluster. Either scrape one
+node, or a Service or load balancer, so that the `instance` label does not change. To still collect node metrics from every node,
+use two scrape jobs, and drop the cluster wide index and shard level metrics in the job that scrapes every node:
+```yaml
+scrape_configs:
+  # Node metrics from every node
+  - job_name: opensearch-nodes
+    metrics_path: /_prometheus/metrics
+    # ... targets: every node
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: opensearch_index_.*
+        action: drop
+  # Index and shard level metrics from one target per cluster
+  - job_name: opensearch-cluster
+    metrics_path: /_prometheus/metrics
+    # ... target: one node, Service or load balancer
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: opensearch_index_.*
+        action: keep
+```
+Alternatively, scrape a single target with [`prometheus.nodes.filter: "_all"`](#nodes-filter) to get the node
+metrics of all nodes from it as well. The [indices filter](#indices-filter) limits which indices get shard level
+series. Queries that aggregate away `instance`, such as the `max by (...)` alert above, return the same result
+however many nodes are scraped.
 
 #### Cluster settings
 
