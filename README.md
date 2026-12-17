@@ -45,7 +45,7 @@ This plugin was started as a fork of the Prometheus exporter for Elasticsearch®
     - Circuit Breaker
     - Search Backpressure
 - Indices status
-- Cluster settings (notably [disk watermarks](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-routing-and-allocation-settings) that can be updated dynamically, and the shard routing allocation mode `cluster.routing.allocation.enable` exposed as `opensearch_cluster_routing_allocation_enabled` with values `0=all`, `1=primaries`, `2=new_primaries`, `3=none`)
+- Cluster settings (notably [disk watermarks](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-routing-and-allocation-settings) and the [maximum number of shards per node](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-shard-block-and-task-settings) that can be updated dynamically, and the shard routing allocation mode `cluster.routing.allocation.enable` exposed as `opensearch_cluster_routing_allocation_enabled` with values `0=all`, `1=primaries`, `2=new_primaries`, `3=none`)
 
 ### Search backpressure metrics
 
@@ -75,6 +75,24 @@ or query text. Only fields reported by OpenSearch are emitted: millisecond metri
 are omitted for memory trackers, and byte metrics are omitted for time trackers. Native
 memory has no rolling average. Missing task or tracker statistics are omitted rather
 than reported as zero. No additional exporter configuration is required.
+
+### Shard limit alert
+
+OpenSearch rejects the creation of new shards when the cluster reaches
+`cluster.max_shards_per_node` multiplied by the number of data nodes. All shards of
+open indices count towards this limit, including unassigned ones. This query returns
+the clusters that use more than 90% of their shard limit:
+
+```
+sum by (cluster) (
+  max by (cluster, type) (opensearch_cluster_shards_number{type=~"active|initializing|unassigned"})
+)
+/ max by (cluster) (opensearch_cluster_max_shards_per_node * opensearch_cluster_datanodes_number)
+> 0.9
+```
+
+The `max by` aggregations remove the duplicate series when Prometheus scrapes more
+than one node of the same cluster.
 
 ## Compatibility Matrix
 
