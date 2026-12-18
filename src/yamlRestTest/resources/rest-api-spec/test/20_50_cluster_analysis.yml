@@ -107,6 +107,25 @@ teardown:
   - match:
       $body: /(?s)\A(?!.*name="my_analyzer").*/
 
+  # A new field changes the metadata, so the statistics are computed again instead of being reused.
+  # "english" is now used twice, but still in one index.
+  - do:
+      indices.put_mapping:
+        index: analysis_one
+        body:
+          properties:
+            summary:
+              type: text
+              analyzer: english
+
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: /.*opensearch_cluster_analysis_usage_number\{[^}]*kind="built_in_analyzer"[^}]*name="english"[^}]*\}\s2\.0\n.*/
+  - match:
+      $body: /.*opensearch_cluster_analysis_indices_number\{[^}]*kind="built_in_analyzer"[^}]*name="english"[^}]*\}\s1\.0\n.*/
+
 ---
 "Analysis statistics do not need the cluster settings metrics":
   - do:

@@ -46,6 +46,22 @@ public class PrometheusClusterAnalysisTests extends OpenSearchTestCase {
         assertComponent(text, "built_in_analyzer", "english", 1, 1);
     }
 
+    public void testUsageAndIndexCountsAreExportedSeparately() throws IOException {
+        // "english" is used by one field of the first index and by two fields of the third one
+        String text = collect(AnalysisStats.of(state(first(), third())));
+
+        assertComponent(text, "built_in_analyzer", "english", 3, 2);
+    }
+
+    public void testComponentTypesThatIndicesDefineAreExposed() throws IOException {
+        String text = collect(AnalysisStats.of(state(third())));
+
+        assertComponent(text, "tokenizer_type", "ngram", 1, 1);
+        assertComponent(text, "char_filter_type", "mapping", 1, 1);
+        assertFalse(text, text.contains("name=\"my_tokenizer\""));
+        assertFalse(text, text.contains("name=\"my_char_filter\""));
+    }
+
     public void testNamesThatUsersGiveTheirComponentsAreNotExposed() throws IOException {
         String text = collect(AnalysisStats.of(state(first(), second(), plain())));
 
@@ -110,6 +126,21 @@ public class PrometheusClusterAnalysisTests extends OpenSearchTestCase {
                 .put("index.analysis.filter.my_stop.type", "stop")
                 .build();
         return index("second", analysis, null);
+    }
+
+    /** An index with a tokenizer and a character filter that it defines itself, and two fields that use a built-in analyzer. */
+    private static IndexMetadata third() throws IOException {
+        Settings analysis = Settings.builder()
+                .put("index.analysis.analyzer.grams.type", "custom")
+                .put("index.analysis.analyzer.grams.tokenizer", "my_tokenizer")
+                .putList("index.analysis.analyzer.grams.char_filter", "my_char_filter")
+                .put("index.analysis.tokenizer.my_tokenizer.type", "ngram")
+                .put("index.analysis.char_filter.my_char_filter.type", "mapping")
+                .putList("index.analysis.char_filter.my_char_filter.mappings", "a => b")
+                .build();
+        return index("third", analysis,
+                "{\"properties\":{\"title\":{\"type\":\"text\",\"analyzer\":\"english\"},"
+                        + "\"summary\":{\"type\":\"text\",\"analyzer\":\"english\"}}}");
     }
 
     private static IndexMetadata plain() throws IOException {

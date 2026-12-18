@@ -1181,7 +1181,6 @@ public class PrometheusMetricsCollector {
         catalog.registerClusterGauge("cluster_max_shards_per_node", "Maximum number of primary and replica shards allowed per node");
     }
 
-    @SuppressWarnings({"checkstyle:LineLength", "checkstyle:LeftCurly"})
     private void registerClusterAnalysisMetrics() {
         catalog.registerClusterGauge("cluster_analysis_usage_number",
                 "Number of times an analysis component is used by the indices of the cluster", "kind", "name");
@@ -1213,6 +1212,7 @@ public class PrometheusMetricsCollector {
         }
     }
 
+    @SuppressWarnings({"checkstyle:LineLength", "checkstyle:LeftCurly"})
     private void updateESSettings(@Nullable ClusterStatsData stats) {
         if (stats != null) {
             catalog.setClusterGauge("cluster_routing_allocation_disk_threshold_enabled", Boolean.TRUE.equals(stats.getThresholdEnabled()) ? 1 : 0);

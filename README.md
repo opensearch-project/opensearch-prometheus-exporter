@@ -283,6 +283,10 @@ that indices define themselves, e.g. `custom`) or `built_in_char_filter`, `built
 `built_in_analyzer` (the names of the built-in components that are used). The names that users give their own components
 are not exported.
 
+The statistics count every index of the cluster, hidden and system indices included, as the `indices.analysis` section of the
+cluster stats API does. A name can therefore come from an index that you do not use yourself, for example the system index of
+a plugin. The [indices filter](#indices-filter) (`prometheus.indices_filter.*`) does not apply to these metrics.
+
 #### Nodes filter
 
 Metrics include statistics about individual OpenSearch nodes.
