@@ -34,6 +34,7 @@ import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.action.admin.cluster.node.info.NodesInfoResponse;
 import org.opensearch.action.admin.cluster.node.stats.NodeStats;
 import org.opensearch.action.admin.cluster.state.ClusterStateResponse;
+import org.opensearch.action.admin.cluster.stats.AnalysisStats;
 import org.opensearch.action.admin.indices.stats.IndicesStatsResponse;
 import org.opensearch.common.Nullable;
 import org.opensearch.core.action.ActionResponse;
@@ -48,6 +49,11 @@ import java.io.IOException;
  * Action response class for Prometheus Exporter plugin.
  * This class is a container of other responses that are needed to construct a list of all required metrics. It knows how to
  * prepare all data for wire transport by writing it into the {@link StreamOutput}.
+ * <p>
+ * The response is produced and consumed on the node that serves the REST request: the REST handler executes the action through its local
+ * client and nothing in the plugin sends the action to another node. Fields that were added to the stream after the first release
+ * (the shard allocation setting of {@link ClusterStatsData}, the analysis statistics) are therefore written without a version check.
+ * If the action is ever executed on other nodes, such fields must be guarded with the version in which they were added.
  */
 public class NodePrometheusMetricsResponse extends ActionResponse {
     private final ClusterHealthResponse clusterHealth;
@@ -56,6 +62,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
     @Nullable private final IndicesStatsResponse indicesStats;
     private final String clusterUUID;
     private ClusterStatsData clusterStatsData = null;
+    @Nullable private final AnalysisStats analysisStats;
 
     /**
      * A constructor that materializes the instance from {@link StreamInput}.
@@ -70,6 +77,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         indicesStats = in.readOptionalWriteable(IndicesStatsResponse::new);
         clusterUUID = in.readString();
         clusterStatsData = new ClusterStatsData(in);
+        analysisStats = in.readOptionalWriteable(AnalysisStats::new);
     }
 
     /**
@@ -82,6 +90,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
      * @param clusterUUID Cluster UUID as known by the local node
      * @param settings Settings
      * @param clusterSettings ClusterSettings
+     * @param analysisStats The analysis statistics of the cluster, or null if they are not collected
      */
     public NodePrometheusMetricsResponse(ClusterHealthResponse clusterHealth,
                                          NodesInfoResponse localNodesInfoResponse,
@@ -90,12 +99,14 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
                                          @Nullable ClusterStateResponse clusterStateResponse,
                                          String clusterUUID,
                                          Settings settings,
-                                         ClusterSettings clusterSettings) {
+                                         ClusterSettings clusterSettings,
+                                         @Nullable AnalysisStats analysisStats) {
         this.clusterHealth = clusterHealth;
         this.nodesInfoResponse = localNodesInfoResponse;
         this.nodeStats = nodesStats;
         this.indicesStats = indicesStats;
         this.clusterUUID = clusterUUID;
+        this.analysisStats = analysisStats;
         if (clusterStateResponse != null) {
             this.clusterStatsData = new ClusterStatsData(clusterStateResponse, settings, clusterSettings);
         }
@@ -149,6 +160,15 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         return this.clusterStatsData;
     }
 
+    /**
+     * Get internal {@link AnalysisStats} object.
+     * @return AnalysisStats object, or null if the analysis statistics are not collected
+     */
+    @Nullable
+    public AnalysisStats getAnalysisStats() {
+        return this.analysisStats;
+    }
+
     @Override
     public void writeTo(StreamOutput out) throws IOException {
         clusterHealth.writeTo(out);
@@ -157,5 +177,6 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         out.writeOptionalWriteable(indicesStats);
         out.writeString(clusterUUID);
         clusterStatsData.writeTo(out);
+        out.writeOptionalWriteable(analysisStats);
     }
 }
