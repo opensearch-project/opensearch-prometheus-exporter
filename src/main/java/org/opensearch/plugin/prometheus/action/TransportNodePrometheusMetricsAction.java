@@ -43,11 +43,11 @@ import org.opensearch.action.admin.cluster.node.stats.NodesStatsRequest;
 import org.opensearch.action.admin.cluster.node.stats.NodesStatsResponse;
 import org.opensearch.action.admin.cluster.state.ClusterStateRequest;
 import org.opensearch.action.admin.cluster.state.ClusterStateResponse;
+import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.action.admin.indices.stats.IndicesStatsRequest;
 import org.opensearch.action.admin.indices.stats.IndicesStatsResponse;
 import org.opensearch.action.support.ActionFilters;
 import org.opensearch.action.support.HandledTransportAction;
-import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.transport.client.Client;
 import org.opensearch.transport.client.Requests;
 import org.opensearch.common.Nullable;
@@ -70,8 +70,8 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
     private final Client client;
     private final Settings settings;
     private final ClusterSettings clusterSettings;
-    private final PrometheusSettings prometheusSettings;
     private final ClusterService clusterService;
+    private final PrometheusSettings prometheusSettings;
     private final Logger logger = LogManager.getLogger(getClass());
 
     /**
@@ -92,8 +92,8 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
         this.client = client;
         this.settings = settings;
         this.clusterSettings = clusterSettings;
-        this.prometheusSettings = new PrometheusSettings(settings, clusterSettings);
         this.clusterService = clusterService;
+        this.prometheusSettings = new PrometheusSettings(settings, clusterSettings);
     }
 
     @Override
@@ -266,6 +266,8 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
                     localNodesInfoResponse,
                     nodesStats.getNodes().toArray(new NodeStats[0]),
                     indicesStats, clusterStateResponse, indexMetadataData,
+                    // Same source as the cluster_uuid returned by GET / on this node.
+                    clusterService.state().metadata().clusterUUID(),
                     settings, clusterSettings);
             if (logger.isTraceEnabled()) {
                 logger.trace("Return response: [{}]", response);
