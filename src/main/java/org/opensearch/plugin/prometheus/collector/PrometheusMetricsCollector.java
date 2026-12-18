@@ -30,6 +30,8 @@
 
 package org.opensearch.plugin.prometheus.collector;
 
+import org.opensearch.action.admin.cluster.stats.AnalysisStats;
+import org.opensearch.action.admin.cluster.stats.IndexFeatureStats;
 import org.opensearch.plugin.prometheus.action.ClusterStatsData;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.Build;
@@ -42,6 +44,7 @@ import org.opensearch.action.admin.indices.stats.ShardStats;
 import org.opensearch.cluster.health.ClusterIndexHealth;
 import org.opensearch.cluster.routing.ShardRouting;
 import org.opensearch.cluster.node.DiscoveryNodeRole;
+import org.opensearch.cluster.service.ClusterManagerThrottlingStats;
 import org.opensearch.common.Nullable;
 import org.opensearch.common.collect.Tuple;
 import org.opensearch.common.xcontent.XContentHelper;
@@ -67,6 +70,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.prometheus.client.Summary;
 
@@ -133,7 +137,9 @@ public class PrometheusMetricsCollector {
         registerSearchBackpressureMetrics();
         registerVersionMetrics();
         registerExporterBuildMetrics();
+        registerClusterManagerThrottlingMetrics();
         registerESSettings();
+        registerClusterAnalysisMetrics();
     }
 
     private void registerClusterMetrics() {
@@ -1176,6 +1182,83 @@ public class PrometheusMetricsCollector {
         catalog.registerClusterGauge("cluster_max_shards_per_node", "Maximum number of primary and replica shards allowed per node");
     }
 
+    private void registerClusterAnalysisMetrics() {
+        catalog.registerClusterGauge("cluster_analysis_usage_number",
+                "Number of times an analysis component is used by the indices of the cluster", "kind", "name");
+        catalog.registerClusterGauge("cluster_analysis_indices_number",
+                "Number of indices that use an analysis component", "kind", "name");
+    }
+
+    /**
+     * Exposes the "indices.analysis" statistics of the cluster stats API. The names are the types of the analysis components
+     * and the names of the built-in ones, not the names that users give their own components.
+     */
+    private void updateClusterAnalysisMetrics(@Nullable AnalysisStats stats) {
+        if (stats != null) {
+            setAnalysisGauges("char_filter_type", stats.getUsedCharFilterTypes());
+            setAnalysisGauges("tokenizer_type", stats.getUsedTokenizerTypes());
+            setAnalysisGauges("filter_type", stats.getUsedTokenFilterTypes());
+            setAnalysisGauges("analyzer_type", stats.getUsedAnalyzerTypes());
+            setAnalysisGauges("built_in_char_filter", stats.getUsedBuiltInCharFilters());
+            setAnalysisGauges("built_in_tokenizer", stats.getUsedBuiltInTokenizers());
+            setAnalysisGauges("built_in_filter", stats.getUsedBuiltInTokenFilters());
+            setAnalysisGauges("built_in_analyzer", stats.getUsedBuiltInAnalyzers());
+        }
+    }
+
+    private void setAnalysisGauges(String kind, Set<IndexFeatureStats> components) {
+        for (IndexFeatureStats component : components) {
+            catalog.setClusterGauge("cluster_analysis_usage_number", component.getCount(), kind, component.getName());
+            catalog.setClusterGauge("cluster_analysis_indices_number", component.getIndexCount(), kind, component.getName());
+        }
+    }
+
+    private void registerClusterManagerThrottlingMetrics() {
+        catalog.registerNodeGauge("cluster_manager_throttling_total_throttled_tasks_count",
+                "Total number of cluster manager tasks throttled on this node since it started");
+        catalog.registerNodeGauge("cluster_manager_throttling_throttled_tasks_per_task_type_count",
+                "Number of cluster manager tasks throttled on this node since it started, per task type", "task_type");
+    }
+
+    private void updateClusterManagerThrottlingMetrics(Tuple<String, String> nodeInfo,
+                                                       @Nullable ClusterManagerThrottlingStats stats) {
+        if (stats == null) {
+            return;
+        }
+
+        // The per task type counts cannot be enumerated through the getters of ClusterManagerThrottlingStats,
+        // so (like the search backpressure stats) use its Nodes Stats API representation.
+        Map<?, ?> throttling;
+        try {
+            BytesReference content = org.opensearch.core.xcontent.XContentHelper.toXContent(
+                    stats, MediaTypeRegistry.JSON, ToXContent.EMPTY_PARAMS, false);
+            throttling = asMap(XContentHelper.convertToMap(content, false, MediaTypeRegistry.JSON)
+                    .v2().get("cluster_manager_throttling"));
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                    "Failed to serialize cluster manager throttling stats for node " + nodeInfo.v2(), e);
+        }
+        Map<?, ?> throttlingStats = throttling == null ? null : asMap(throttling.get("stats"));
+        if (throttlingStats == null) {
+            return;
+        }
+
+        setNodeGaugeIfNumber(nodeInfo, "cluster_manager_throttling_total_throttled_tasks_count",
+                throttlingStats.get("total_throttled_tasks"));
+
+        // The task types are the fixed names of the cluster manager tasks that OpenSearch can throttle,
+        // so the number of label values is bounded. A task type shows up only after it has been throttled.
+        Map<?, ?> perTaskType = asMap(throttlingStats.get("throttled_tasks_per_task_type"));
+        if (perTaskType != null) {
+            for (Map.Entry<?, ?> entry : perTaskType.entrySet()) {
+                if (entry.getKey() instanceof String taskType) {
+                    setNodeGaugeIfNumber(nodeInfo, "cluster_manager_throttling_throttled_tasks_per_task_type_count",
+                            entry.getValue(), taskType);
+                }
+            }
+        }
+    }
+
     @SuppressWarnings({"checkstyle:LineLength", "checkstyle:LeftCurly"})
     private void updateESSettings(@Nullable ClusterStatsData stats) {
         if (stats != null) {
@@ -1216,6 +1299,25 @@ public class PrometheusMetricsCollector {
                               NodeStats[] nodeStats,
                               @Nullable IndicesStatsResponse indicesStats,
                               @Nullable ClusterStatsData clusterStatsData) {
+        updateMetrics(originNodeName, originNodeId, clusterHealthResponse, nodeStats, indicesStats, clusterStatsData, null);
+    }
+
+    /**
+     * Call this method to update the values of all the metrics that we want to capture.
+     * @param originNodeName name of the node that serves the metrics
+     * @param originNodeId id of the node that serves the metrics
+     * @param clusterHealthResponse cluster health
+     * @param nodeStats statistics of the nodes
+     * @param indicesStats statistics of the indices
+     * @param clusterStatsData selected cluster settings
+     * @param analysisStats analysis statistics of the cluster, null if they are not collected
+     */
+    public void updateMetrics(String originNodeName, String originNodeId,
+                              @Nullable ClusterHealthResponse clusterHealthResponse,
+                              NodeStats[] nodeStats,
+                              @Nullable IndicesStatsResponse indicesStats,
+                              @Nullable ClusterStatsData clusterStatsData,
+                              @Nullable AnalysisStats analysisStats) {
         Summary.Timer timer = catalog.startSummaryTimer(
                 new Tuple<>(originNodeName, originNodeId),
                 "metrics_generate_time_seconds");
@@ -1240,6 +1342,7 @@ public class PrometheusMetricsCollector {
             updateOsMetrics(nodeInfo, s.getOs());
             updateFsMetrics(nodeInfo, s.getFs());
             updateSearchBackpressureMetrics(nodeInfo, s.getSearchBackpressureStats());
+            updateClusterManagerThrottlingMetrics(nodeInfo, s.getClusterManagerThrottlingStats());
         }
         if (isPrometheusIndices) {
             updatePerIndexMetrics(clusterHealthResponse, indicesStats);
@@ -1250,6 +1353,7 @@ public class PrometheusMetricsCollector {
         if (isPrometheusClusterSettings) {
             updateESSettings(clusterStatsData);
         }
+        updateClusterAnalysisMetrics(analysisStats);
 
         timer.observeDuration();
     }

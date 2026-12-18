@@ -131,6 +131,27 @@ plugin version (such as `3.9.0.0`), `revision` is the git commit the plugin was 
 runtime of the node. When Prometheus scrapes every node, it shows which plugin version each
 node runs, for example during a rolling upgrade.
 
+### Cluster manager throttling metrics
+
+The exporter exposes the statistics from `/_nodes/stats/cluster_manager_throttling` using
+the following metrics (with the default `opensearch_` prefix). Like the other node
+statistics they are gauges holding OpenSearch's cumulative counts, which reset when the
+node restarts, so use `rate()` or `increase()` to see how many tasks were throttled over time.
+
+| Metric | Additional labels | Value |
+|--------|-------------------|-------|
+| `opensearch_cluster_manager_throttling_total_throttled_tasks_count` | | Total number of throttled cluster manager tasks |
+| `opensearch_cluster_manager_throttling_throttled_tasks_per_task_type_count` | `task_type` | Number of throttled cluster manager tasks per task type |
+
+Every metric also has the standard `cluster`, `node`, and `nodeid` labels. The `task_type`
+label is the name of a cluster manager task, such as `put-mapping`. A task type is reported
+only after a task of that type has been throttled, so the per task type metric has no
+series on a node where nothing was throttled. Nothing is reported for a node that does not
+return throttling statistics.
+
+Throttling happens only on the elected cluster manager, so only that node reports values other than 0. With the default
+[nodes filter](#nodes-filter) (`_local`), you see them only if Prometheus scrapes the cluster manager node or every node.
+
 ## Compatibility Matrix
 
 For the complete compatibility matrix including all supported OpenSearch versions and corresponding plugin versions, see [COMPATIBILITY.md](COMPATIBILITY.md).
@@ -258,6 +279,34 @@ To disable exporting cluster settings use:
 ```
 prometheus.cluster.settings: false
 ```
+
+#### Cluster analysis statistics
+
+Whether to export which analyzers, tokenizers, token filters and character filters the indices of the cluster use, the same
+statistics as the `indices.analysis` section of the [cluster stats API](https://opensearch.org/docs/latest/api-reference/cluster-api/cluster-stats/).
+Default value: `false`.
+
+The statistics are computed from the settings and mappings of all indices, so they are off by default. The result is reused
+as long as the metadata of the cluster does not change.
+
+To enable exporting analysis statistics use:
+```
+prometheus.cluster.analysis: true
+```
+
+Two metrics are exported for every component, with the labels `kind` and `name`:
+
+* `opensearch_cluster_analysis_usage_number`: how many times the component is used,
+* `opensearch_cluster_analysis_indices_number`: in how many indices it is used.
+
+The `kind` is one of `char_filter_type`, `tokenizer_type`, `filter_type`, `analyzer_type` (the types of the components
+that indices define themselves, e.g. `custom`) or `built_in_char_filter`, `built_in_tokenizer`, `built_in_filter`,
+`built_in_analyzer` (the names of the built-in components that are used). The names that users give their own components
+are not exported.
+
+The statistics count every index of the cluster, hidden and system indices included, as the `indices.analysis` section of the
+cluster stats API does. A name can therefore come from an index that you do not use yourself, for example the system index of
+a plugin. The [indices filter](#indices-filter) (`prometheus.indices_filter.*`) does not apply to these metrics.
 
 #### Nodes filter
 

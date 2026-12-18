@@ -105,6 +105,7 @@ public class PrometheusExporterPlugin extends Plugin implements ActionPlugin {
     public List<Setting<?>> getSettings() {
         List<Setting<?>> settings = Arrays.asList(
                 PrometheusSettings.PROMETHEUS_CLUSTER_SETTINGS,
+                PrometheusSettings.PROMETHEUS_CLUSTER_ANALYSIS,
                 PrometheusSettings.PROMETHEUS_INDICES,
                 PrometheusSettings.PROMETHEUS_SHARDS,
                 PrometheusSettings.PROMETHEUS_NODES_FILTER,
