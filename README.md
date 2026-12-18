@@ -56,6 +56,8 @@ When [index level metrics](#index-level-metrics) are enabled, `opensearch_index_
 (with the default `opensearch_` prefix) reports when each index selected by the [indices filter](#indices-filter)
 was created (`index.creation_date`), as a Unix timestamp in seconds with the `cluster` and `index` labels.
 The value is read from the cluster state of the node serving the request, so it adds no extra request.
+Closed and hidden indices are reported only if `prometheus.indices_filter.selected_option` includes them, for example
+`STRICT_EXPAND_OPEN_CLOSED_HIDDEN`. With the default option they are left out, although closed indices still use disk.
 
 It can be used to find indices that are older than the intended retention, for example because an ISM policy
 failed or was never attached:

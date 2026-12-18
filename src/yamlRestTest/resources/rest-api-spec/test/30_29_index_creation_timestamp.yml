@@ -37,6 +37,36 @@
         \} \s+ 1\.\d+E9 \n?
         .*/
 
+  # The creation timestamp follows the indices filter, like the other index level metrics
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.indices_filter.selected_indices: twitter
+        flat_settings: true
+
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: |
+        /.*
+        opensearch_index_creation_timestamp_seconds\{
+            cluster="yamlRestTest",
+            index="twitter",
+        \} \s+ 1\.759276800123E9 \n?
+        .*/
+
+  - match:
+      $body: /(?s)\A(?!.*opensearch_index_creation_timestamp_seconds\{[^}]*index="facebook").*/
+
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.indices_filter.selected_indices: null
+        flat_settings: true
+
   # The creation timestamp depends on index level metrics
   - do:
       cluster.put_settings:
@@ -67,3 +97,79 @@
   - do:
       indices.delete:
         index: twitter,facebook
+
+---
+"Closed and hidden indices depend on the selected option":
+
+  - do:
+      indices.create:
+        index: open_index
+        body:
+          settings:
+            index:
+              creation_date: 1759276800123
+              number_of_replicas: 0
+
+  - do:
+      indices.create:
+        index: closed_index
+        body:
+          settings:
+            index:
+              creation_date: 1700000000000
+              number_of_replicas: 0
+
+  - do:
+      indices.close:
+        index: closed_index
+
+  - do:
+      indices.create:
+        index: hidden_index
+        body:
+          settings:
+            index:
+              creation_date: 1710000000000
+              number_of_replicas: 0
+              hidden: true
+
+  # With the default option (STRICT_EXPAND_OPEN_FORBID_CLOSED) only open, visible indices are reported
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: /.*opensearch_index_creation_timestamp_seconds\{[^}]*index="open_index",\}\s+1\.759276800123E9\n.*/
+  - match:
+      $body: /(?s)\A(?!.*opensearch_index_creation_timestamp_seconds\{[^}]*index="closed_index").*/
+  - match:
+      $body: /(?s)\A(?!.*opensearch_index_creation_timestamp_seconds\{[^}]*index="hidden_index").*/
+
+  # An option that expands to closed and hidden indices reports them too
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.indices_filter.selected_option: STRICT_EXPAND_OPEN_CLOSED_HIDDEN
+        flat_settings: true
+
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: /.*opensearch_index_creation_timestamp_seconds\{[^}]*index="open_index",\}\s+1\.759276800123E9\n.*/
+  - match:
+      $body: /.*opensearch_index_creation_timestamp_seconds\{[^}]*index="closed_index",\}\s+1\.7E9\n.*/
+  - match:
+      $body: /.*opensearch_index_creation_timestamp_seconds\{[^}]*index="hidden_index",\}\s+1\.71E9\n.*/
+
+  # Test clean up...
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.indices_filter.selected_option: null
+        flat_settings: true
+
+  - do:
+      indices.delete:
+        index: open_index,closed_index,hidden_index
