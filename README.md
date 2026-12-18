@@ -125,7 +125,7 @@ served the scrape:
 | --- | --- | --- |
 | `opensearch_exporter_build_info` | `version`, `revision`, `java_version` | Always 1 |
 
-The metric also has the standard `cluster`, `node`, and `nodeid` labels. `version` is the
+The metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. `version` is the
 plugin version (such as `3.9.0.0`), `revision` is the git commit the plugin was built from
 (`unknown` when built outside a git checkout), and `java_version` is the version of the Java
 runtime of the node. When Prometheus scrapes every node, it shows which plugin version each

@@ -62,7 +62,6 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Supplier;
 
 /**
  * REST action class for Prometheus Exporter plugin.
@@ -87,7 +86,6 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
     private final String metricPrefix;
     private final PrometheusSettings prometheusSettings;
     private final PrometheusActionFilter actionFilter;
-    private final Supplier<String> clusterUuidSupplier;
     private final Logger logger = LogManager.getLogger(getClass());
 
     /**
@@ -95,15 +93,12 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
      * @param settings Settings
      * @param clusterSettings Cluster settings
      * @param actionFilter The filter holding the latency metrics accumulated on this node
-     * @param clusterUuidSupplier Supplies the UUID of the cluster as currently known to the local node
      */
     public RestPrometheusMetricsAction(Settings settings, ClusterSettings clusterSettings,
-                                       PrometheusActionFilter actionFilter,
-                                       Supplier<String> clusterUuidSupplier) {
+                                       PrometheusActionFilter actionFilter) {
         this.prometheusSettings = new PrometheusSettings(settings, clusterSettings);
         this.metricPrefix = METRIC_PREFIX.get(settings);
         this.actionFilter = actionFilter;
-        this.clusterUuidSupplier = clusterUuidSupplier;
         if (logger.isTraceEnabled()) {
             logger.trace("Prometheus metric prefix set to [{}]", this.metricPrefix);
         }
@@ -139,7 +134,7 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                     public RestResponse buildResponse(NodePrometheusMetricsResponse response) throws Exception {
 
                         String clusterName = response.getLocalNodesInfoResponse().getClusterName().value();
-                        String clusterUuid = clusterUuidSupplier.get();
+                        String clusterUuid = response.getClusterUUID();
                         assert response.getLocalNodesInfoResponse().getNodes().size() == 1;
                         String nodeName = response.getLocalNodesInfoResponse().getNodes().get(0).getNode().getName();
                         String nodeId = response.getLocalNodesInfoResponse().getNodes().get(0).getNode().getId();
