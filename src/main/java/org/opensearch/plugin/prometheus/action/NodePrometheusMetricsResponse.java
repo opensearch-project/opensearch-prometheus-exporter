@@ -56,6 +56,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
     @Nullable private final IndicesStatsResponse indicesStats;
     private final String clusterUUID;
     private ClusterStatsData clusterStatsData = null;
+    @Nullable private final IndexMetadataData indexMetadataData;
 
     /**
      * A constructor that materializes the instance from {@link StreamInput}.
@@ -70,6 +71,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         indicesStats = in.readOptionalWriteable(IndicesStatsResponse::new);
         clusterUUID = in.readString();
         clusterStatsData = new ClusterStatsData(in);
+        indexMetadataData = in.readOptionalWriteable(IndexMetadataData::new);
     }
 
     /**
@@ -79,6 +81,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
      * @param nodesStats NodesStats
      * @param indicesStats IndicesStats
      * @param clusterStateResponse ClusterStateResponse
+     * @param indexMetadataData IndexMetadataData of the selected indices
      * @param clusterUUID Cluster UUID as known by the local node
      * @param settings Settings
      * @param clusterSettings ClusterSettings
@@ -88,6 +91,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
                                          NodeStats[] nodesStats,
                                          @Nullable IndicesStatsResponse indicesStats,
                                          @Nullable ClusterStateResponse clusterStateResponse,
+                                         @Nullable IndexMetadataData indexMetadataData,
                                          String clusterUUID,
                                          Settings settings,
                                          ClusterSettings clusterSettings) {
@@ -99,6 +103,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         if (clusterStateResponse != null) {
             this.clusterStatsData = new ClusterStatsData(clusterStateResponse, settings, clusterSettings);
         }
+        this.indexMetadataData = indexMetadataData;
     }
 
     /**
@@ -149,6 +154,15 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         return this.clusterStatsData;
     }
 
+    /**
+     * Get internal {@link IndexMetadataData} object.
+     * @return IndexMetadataData object
+     */
+    @Nullable
+    public IndexMetadataData getIndexMetadataData() {
+        return this.indexMetadataData;
+    }
+
     @Override
     public void writeTo(StreamOutput out) throws IOException {
         clusterHealth.writeTo(out);
@@ -157,5 +171,6 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         out.writeOptionalWriteable(indicesStats);
         out.writeString(clusterUUID);
         clusterStatsData.writeTo(out);
+        out.writeOptionalWriteable(indexMetadataData);
     }
 }

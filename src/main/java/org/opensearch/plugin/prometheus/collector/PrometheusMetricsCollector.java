@@ -31,6 +31,7 @@
 package org.opensearch.plugin.prometheus.collector;
 
 import org.opensearch.plugin.prometheus.action.ClusterStatsData;
+import org.opensearch.plugin.prometheus.action.IndexMetadataData;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.Build;
 import org.opensearch.Version;
@@ -433,6 +434,7 @@ public class PrometheusMetricsCollector {
         catalog.registerClusterGauge("index_status", "Index status", "index");
         catalog.registerClusterGauge("index_replicas_number", "Number of replicas", "index");
         catalog.registerClusterGauge("index_shards_number", "Number of shards", "type", "index");
+        catalog.registerClusterGauge("index_creation_timestamp_seconds", "Index creation time as a Unix timestamp", "index");
 
         catalog.registerClusterGauge("index_doc_number", "Total number of documents", "index", "context");
         catalog.registerClusterGauge("index_doc_deleted_number", "Number of deleted documents", "index", "context");
@@ -534,7 +536,8 @@ public class PrometheusMetricsCollector {
         catalog.registerClusterGauge("index_warmer_count", "Counter of warmers", "index", "context");
     }
 
-    private void updatePerIndexMetrics(@Nullable ClusterHealthResponse chr, @Nullable IndicesStatsResponse isr) {
+    private void updatePerIndexMetrics(@Nullable ClusterHealthResponse chr, @Nullable IndicesStatsResponse isr,
+                                       @Nullable IndexMetadataData imd) {
 
         if (chr != null && isr != null) {
             for (Map.Entry<String, IndexStats> entry : isr.getIndices().entrySet()) {
@@ -549,6 +552,10 @@ public class PrometheusMetricsCollector {
                     catalog.setClusterGauge("index_shards_number", cih.getInitializingShards(), "initializing", indexName);
                     catalog.setClusterGauge("index_shards_number", cih.getRelocatingShards(), "relocating", indexName);
                     catalog.setClusterGauge("index_shards_number", cih.getUnassignedShards(), "unassigned", indexName);
+                    Long creationDate = imd == null ? null : imd.getCreationDate(indexName);
+                    if (creationDate != null) {
+                        catalog.setClusterGauge("index_creation_timestamp_seconds", creationDate / 1000.0, indexName);
+                    }
                     IndexStats indexStats = entry.getValue();
                     updatePerIndexContextMetrics(indexName, "total", indexStats.getTotal());
                     updatePerIndexContextMetrics(indexName, "primaries", indexStats.getPrimaries());
@@ -1217,6 +1224,28 @@ public class PrometheusMetricsCollector {
                               NodeStats[] nodeStats,
                               @Nullable IndicesStatsResponse indicesStats,
                               @Nullable ClusterStatsData clusterStatsData) {
+        updateMetrics(originNodeName, originNodeId, clusterHealthResponse, nodeStats, indicesStats, clusterStatsData, null);
+    }
+
+    /**
+     * Update all collected metrics from relevant response data.
+     *
+     * Metrics gathering requests were originated on one particular node called "originating" node.
+     *
+     * @param originNodeName            Originating node name.
+     * @param originNodeId              Originating node ID.
+     * @param clusterHealthResponse     ClusterHealthResponse
+     * @param nodeStats                 NodeStats filtered using nodes filter
+     * @param indicesStats              IndicesStatsResponse
+     * @param clusterStatsData          ClusterStatsData
+     * @param indexMetadataData         IndexMetadataData
+     */
+    public void updateMetrics(String originNodeName, String originNodeId,
+                              @Nullable ClusterHealthResponse clusterHealthResponse,
+                              NodeStats[] nodeStats,
+                              @Nullable IndicesStatsResponse indicesStats,
+                              @Nullable ClusterStatsData clusterStatsData,
+                              @Nullable IndexMetadataData indexMetadataData) {
         Summary.Timer timer = catalog.startSummaryTimer(
                 new Tuple<>(originNodeName, originNodeId),
                 "metrics_generate_time_seconds");
@@ -1243,7 +1272,7 @@ public class PrometheusMetricsCollector {
             updateSearchBackpressureMetrics(nodeInfo, s.getSearchBackpressureStats());
         }
         if (isPrometheusIndices) {
-            updatePerIndexMetrics(clusterHealthResponse, indicesStats);
+            updatePerIndexMetrics(clusterHealthResponse, indicesStats, indexMetadataData);
             if (isPrometheusShards) {
                 updatePerShardMetrics(indicesStats);
             }
