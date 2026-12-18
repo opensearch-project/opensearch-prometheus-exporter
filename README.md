@@ -149,6 +149,9 @@ only after a task of that type has been throttled, so the per task type metric h
 series on a node where nothing was throttled. Nothing is reported for a node that does not
 return throttling statistics.
 
+Throttling happens only on the elected cluster manager, so only that node reports values other than 0. With the default
+[nodes filter](#nodes-filter) (`_local`), you see them only if Prometheus scrapes the cluster manager node or every node.
+
 ## Compatibility Matrix
 
 For the complete compatibility matrix including all supported OpenSearch versions and corresponding plugin versions, see [COMPATIBILITY.md](COMPATIBILITY.md).
