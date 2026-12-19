@@ -70,7 +70,7 @@ OpenSearch's cumulative values and reset when the node restarts.
 | `opensearch_search_backpressure_resource_tracker_current_avg_bytes` | `task`, `tracker` | Average current heap or native-memory usage, in bytes |
 | `opensearch_search_backpressure_resource_tracker_rolling_avg_bytes` | `task`, `tracker` | Rolling average heap usage, in bytes |
 
-Every metric also has the standard `cluster`, `node`, and `nodeid` labels. The `task`
+Every metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. The `task`
 label is `search_task` or `search_shard_task`. The `tracker` label is an OpenSearch
 resource tracker name, such as `cpu_usage_tracker`, `elapsed_time_tracker`,
 `heap_usage_tracker`, or `native_memory_usage_tracker`. Labels never contain task IDs
@@ -87,9 +87,9 @@ that node:
 
 | Metric | Additional labels | Value |
 | --- | --- | --- |
-| `opensearch_version_info` | `cluster_uuid`, `version`, `distribution`, `build_type`, `build_hash`, `build_date`, `lucene_version` | Always 1 |
+| `opensearch_version_info` | `version`, `distribution`, `build_type`, `build_hash`, `build_date`, `lucene_version` | Always 1 |
 
-The metric also has the standard `cluster`, `node`, and `nodeid` labels. It is reported
+The metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. It is reported
 only for the node that served the scrape, whatever the [nodes filter](#nodes-filter). When
 Prometheus scrapes every node, it shows the version of each node, for example to spot
 nodes left behind during a rolling upgrade:
@@ -125,7 +125,7 @@ served the scrape:
 | --- | --- | --- |
 | `opensearch_exporter_build_info` | `version`, `revision`, `java_version` | Always 1 |
 
-The metric also has the standard `cluster`, `node`, and `nodeid` labels. `version` is the
+The metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. `version` is the
 plugin version (such as `3.9.0.0`), `revision` is the git commit the plugin was built from
 (`unknown` when built outside a git checkout), and `java_version` is the version of the Java
 runtime of the node. When Prometheus scrapes every node, it shows which plugin version each
@@ -143,7 +143,7 @@ node restarts, so use `rate()` or `increase()` to see how many tasks were thrott
 | `opensearch_cluster_manager_throttling_total_throttled_tasks_count` | | Total number of throttled cluster manager tasks |
 | `opensearch_cluster_manager_throttling_throttled_tasks_per_task_type_count` | `task_type` | Number of throttled cluster manager tasks per task type |
 
-Every metric also has the standard `cluster`, `node`, and `nodeid` labels. The `task_type`
+Every metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. The `task_type`
 label is the name of a cluster manager task, such as `put-mapping`. A task type is reported
 only after a task of that type has been throttled, so the per task type metric has no
 series on a node where nothing was throttled. Nothing is reported for a node that does not
@@ -229,7 +229,7 @@ prometheus.shards: true
 | `opensearch_index_shard_doc_deleted_number` | Number of deleted documents in the shard copy |
 | `opensearch_index_shard_store_size_bytes` | Store size of the shard copy in bytes |
 
-Every metric has the `cluster`, `index`, `shard` (shard number), `primary` (`true` or `false`) and `nodeid`
+Every metric has the `cluster`, `cluster_uuid`, `index`, `shard` (shard number), `primary` (`true` or `false`) and `nodeid`
 (ID of the node holding the shard copy) labels.
 The document count is the Lucene document count of the shard, which includes nested documents. This makes it
 suitable for alerting before a shard reaches the Lucene limit of 2,147,483,519 documents per shard, for example:

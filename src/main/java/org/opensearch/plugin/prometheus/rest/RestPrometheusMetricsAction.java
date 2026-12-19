@@ -134,6 +134,7 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                     public RestResponse buildResponse(NodePrometheusMetricsResponse response) throws Exception {
 
                         String clusterName = response.getLocalNodesInfoResponse().getClusterName().value();
+                        String clusterUuid = response.getClusterUUID();
                         assert response.getLocalNodesInfoResponse().getNodes().size() == 1;
                         String nodeName = response.getLocalNodesInfoResponse().getNodes().get(0).getNode().getName();
                         String nodeId = response.getLocalNodesInfoResponse().getNodes().get(0).getNode().getId();
@@ -144,7 +145,7 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                         PrometheusMetricsCollector collector;
                         String textContent;
                         try {
-                            PrometheusMetricsCatalog catalog = new PrometheusMetricsCatalog(clusterName, metricPrefix);
+                            PrometheusMetricsCatalog catalog = new PrometheusMetricsCatalog(clusterName, clusterUuid, metricPrefix);
                             collector = new PrometheusMetricsCollector(
                                     catalog,
                                     prometheusSettings.getPrometheusIndices(),
@@ -156,10 +157,10 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                                     nodeName, nodeId, response.getClusterHealth(), response.getNodeStats(),
                                     response.getIndicesStats(), response.getClusterStatsData(), response.getAnalysisStats());
                             NodeInfo localNodeInfo = response.getLocalNodesInfoResponse().getNodes().get(0);
-                            collector.updateVersionMetrics(nodeName, nodeId, response.getClusterUUID(),
+                            collector.updateVersionMetrics(nodeName, nodeId,
                                     localNodeInfo.getVersion(), localNodeInfo.getBuild());
                             collector.updateExporterBuildMetrics(nodeName, nodeId, ExporterBuildInfo.current());
-                            textContent = collector.getTextContent() + actionMetricsTextContent(clusterName, nodeName, nodeId);
+                            textContent = collector.getTextContent() + actionMetricsTextContent(clusterName, clusterUuid, nodeName, nodeId);
                         } catch (Exception ex) {
                             // We use try-catch block to catch exception from Prometheus catalog and collector processing
                             // and dump it into the log, otherwise client needs to know how to configure logging to output
@@ -183,9 +184,10 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
     // The action filter accumulates its metrics across requests, so it keeps its own long-lived registry
     // rather than the per-request one owned by the catalog. Both are rendered in the same text format
     // response; concatenating is safe because the two registries do not share metric names.
-    private String actionMetricsTextContent(String clusterName, String nodeName, String nodeId) throws IOException {
+    private String actionMetricsTextContent(String clusterName, String clusterUuid, String nodeName,
+                                            String nodeId) throws IOException {
         Writer writer = new StringWriter();
-        TextFormat.write004(writer, actionFilter.metricFamilySamples(clusterName, nodeName, nodeId));
+        TextFormat.write004(writer, actionFilter.metricFamilySamples(clusterName, clusterUuid, nodeName, nodeId));
         return writer.toString();
     }
 }

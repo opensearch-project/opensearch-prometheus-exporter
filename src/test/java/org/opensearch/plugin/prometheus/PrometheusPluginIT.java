@@ -150,7 +150,7 @@ public class PrometheusPluginIT extends OpenSearchIntegTestCase {
     }
 
     private static double indexMetric(String body, String metric, String index) {
-        Matcher m = Pattern.compile("^opensearch_" + metric + "\\{cluster=\"[^\"]*\",index=\"" + index
+        Matcher m = Pattern.compile("^opensearch_" + metric + "\\{cluster=\"[^\"]*\",cluster_uuid=\"[^\"]*\",index=\"" + index
                 + "\",context=\"total\",\\} (\\S+)$", Pattern.MULTILINE).matcher(body);
         assertTrue(metric + " not exported", m.find());
         return Double.parseDouble(m.group(1));

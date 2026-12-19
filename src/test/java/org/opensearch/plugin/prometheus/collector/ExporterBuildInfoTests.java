@@ -28,7 +28,7 @@ public class ExporterBuildInfoTests extends OpenSearchTestCase {
 
     public void testMetricLabels() throws IOException {
         List<String> samples = samples(collect(new ExporterBuildInfo("3.9.0.0", "0123456789abcdef0123456789abcdef01234567")));
-        assertEquals(List.of(METRIC + "{cluster=\"test-cluster\",node=\"origin\",nodeid=\"origin-id\","
+        assertEquals(List.of(METRIC + "{cluster=\"test-cluster\",cluster_uuid=\"test-cluster-uuid\",node=\"origin\",nodeid=\"origin-id\","
                 + "version=\"3.9.0.0\",revision=\"0123456789abcdef0123456789abcdef01234567\","
                 + "java_version=\"" + Runtime.version() + "\",} 1.0"), samples);
     }
@@ -41,7 +41,7 @@ public class ExporterBuildInfoTests extends OpenSearchTestCase {
 
     private static String collect(ExporterBuildInfo buildInfo) throws IOException {
         PrometheusMetricsCollector collector = new PrometheusMetricsCollector(
-                new PrometheusMetricsCatalog("test-cluster", "opensearch_"), false, false);
+                new PrometheusMetricsCatalog("test-cluster", "test-cluster-uuid", "opensearch_"), false, false);
         collector.registerMetrics();
         collector.updateExporterBuildMetrics("origin", "origin-id", buildInfo);
         return collector.getTextContent();

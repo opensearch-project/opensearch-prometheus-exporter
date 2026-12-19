@@ -77,6 +77,7 @@
         /.*
         opensearch_index_shard_doc_number\{
             cluster="yamlRestTest",
+            cluster_uuid="[^"]+",
             index="twitter",
             shard="[01]",
             primary="true",
@@ -89,6 +90,7 @@
         /.*
         opensearch_index_shard_doc_number\{
             cluster="yamlRestTest",
+            cluster_uuid="[^"]+",
             index="twitter",
             shard="[01]",
             primary="false",
@@ -101,6 +103,7 @@
         /.*
         (opensearch_index_shard_doc_deleted_number\{
             cluster="yamlRestTest",
+            cluster_uuid="[^"]+",
             index="twitter",
             shard="[01]",
             primary="(true|false)",
@@ -113,6 +116,7 @@
         /.*
         (opensearch_index_shard_store_size_bytes\{
             cluster="yamlRestTest",
+            cluster_uuid="[^"]+",
             index="twitter",
             shard="[01]",
             primary="(true|false)",

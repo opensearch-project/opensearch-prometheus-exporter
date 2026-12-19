@@ -27,8 +27,7 @@ public class PrometheusVersionMetricsTests extends OpenSearchTestCase {
     public void testVersionInfoMatchesGetRootApi() throws IOException {
         List<String> samples = samples(collect("cluster-uuid-1", Version.CURRENT, Build.CURRENT));
         assertEquals(1, samples.size());
-        assertEquals(METRIC + "{cluster=\"test-cluster\",node=\"origin\",nodeid=\"origin-id\","
-                + "cluster_uuid=\"cluster-uuid-1\","
+        assertEquals(METRIC + "{cluster=\"test-cluster\",cluster_uuid=\"cluster-uuid-1\",node=\"origin\",nodeid=\"origin-id\","
                 + "version=\"" + Build.CURRENT.getQualifiedVersion() + "\","
                 + "distribution=\"" + Build.CURRENT.getDistribution() + "\","
                 + "build_type=\"" + Build.CURRENT.type().displayName() + "\","
@@ -54,9 +53,9 @@ public class PrometheusVersionMetricsTests extends OpenSearchTestCase {
 
     private static String collect(String clusterUUID, Version version, Build build) throws IOException {
         PrometheusMetricsCollector collector = new PrometheusMetricsCollector(
-                new PrometheusMetricsCatalog("test-cluster", "opensearch_"), false, false);
+                new PrometheusMetricsCatalog("test-cluster", clusterUUID, "opensearch_"), false, false);
         collector.registerMetrics();
-        collector.updateVersionMetrics("origin", "origin-id", clusterUUID, version, build);
+        collector.updateVersionMetrics("origin", "origin-id", version, build);
         return collector.getTextContent();
     }
 

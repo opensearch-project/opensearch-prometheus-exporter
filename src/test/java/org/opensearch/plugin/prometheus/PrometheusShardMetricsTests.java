@@ -117,7 +117,7 @@ public class PrometheusShardMetricsTests extends OpenSearchTestCase {
 
     private static String collect(boolean indices, boolean shards, IndicesStatsResponse response) throws IOException {
         PrometheusMetricsCollector collector = new PrometheusMetricsCollector(
-                new PrometheusMetricsCatalog("test-cluster", "opensearch_"), indices, shards, false);
+                new PrometheusMetricsCatalog("test-cluster", "test-cluster-uuid", "opensearch_"), indices, shards, false);
         collector.registerMetrics();
         collector.updateMetrics("origin", "origin-id", null, new NodeStats[0], response, null);
         return collector.getTextContent();
