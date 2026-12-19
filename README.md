@@ -229,7 +229,7 @@ prometheus.shards: true
 | `opensearch_index_shard_doc_deleted_number` | Number of deleted documents in the shard copy |
 | `opensearch_index_shard_store_size_bytes` | Store size of the shard copy in bytes |
 
-Every metric has the `cluster`, `index`, `shard` (shard number), `primary` (`true` or `false`) and `nodeid`
+Every metric has the `cluster`, `cluster_uuid`, `index`, `shard` (shard number), `primary` (`true` or `false`) and `nodeid`
 (ID of the node holding the shard copy) labels.
 The document count is the Lucene document count of the shard, which includes nested documents. This makes it
 suitable for alerting before a shard reaches the Lucene limit of 2,147,483,519 documents per shard, for example:
