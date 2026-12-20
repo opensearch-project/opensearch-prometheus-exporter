@@ -53,6 +53,14 @@ local variables = [
   + var.query.withSort(1)
   + var.query.withRefresh(1)
   + var.query.selectionOptions.withIncludeAll(true),
+
+  var.query.new('analysis_kind', 'label_values(opensearch_cluster_analysis_usage_number{cluster="$cluster"}, kind)')
+  + var.query.withDatasource('prometheus', '$datasource')
+  + var.query.generalOptions.withLabel('Analysis kind')
+  + var.query.generalOptions.withCurrent('built_in_analyzer')
+  + var.query.withSort(1)
+  + var.query.withRefresh(1)
+  + var.query.selectionOptions.withIncludeAll(true),
 ];
 
 // ==========================================
@@ -140,6 +148,37 @@ local shardsTypePanel =
   + panel.timeSeries.panelOptions.withRepeat('shard_type')
   + panel.timeSeries.panelOptions.withRepeatDirection('h')
   + { gridPos: { w: 4, h: 6 } };
+
+// ==========================================
+// Analysis Row Panels
+// ==========================================
+local analysisDescription = 'The analysis components that the indices of the cluster use, as in the indices.analysis section of the cluster stats API. Needs prometheus.cluster.analysis: true in the exporter settings. Hidden and system indices are counted.';
+
+local analysisIndicesPanel =
+  panel.timeSeries.new('Analysis components: indices using them')
+  + timeSeriesBase
+  + panel.timeSeries.panelOptions.withDescription(analysisDescription)
+  + panel.timeSeries.queryOptions.withDatasource('prometheus', '$datasource')
+  + panel.timeSeries.queryOptions.withTargets([
+    promQuery('max by (kind, name) (opensearch_cluster_analysis_indices_number{cluster="$cluster", kind=~"$analysis_kind"})', '{{kind}}: {{name}}'),
+  ])
+  + panel.timeSeries.options.legend.withShowLegend(true)
+  + panel.timeSeries.options.legend.withDisplayMode('table')
+  + panel.timeSeries.options.legend.withCalcs(['lastNotNull', 'max'])
+  + { gridPos: { w: 12, h: 12 } };
+
+local analysisUsagePanel =
+  panel.timeSeries.new('Analysis components: times used')
+  + timeSeriesBase
+  + panel.timeSeries.panelOptions.withDescription(analysisDescription)
+  + panel.timeSeries.queryOptions.withDatasource('prometheus', '$datasource')
+  + panel.timeSeries.queryOptions.withTargets([
+    promQuery('max by (kind, name) (opensearch_cluster_analysis_usage_number{cluster="$cluster", kind=~"$analysis_kind"})', '{{kind}}: {{name}}'),
+  ])
+  + panel.timeSeries.options.legend.withShowLegend(true)
+  + panel.timeSeries.options.legend.withDisplayMode('table')
+  + panel.timeSeries.options.legend.withCalcs(['lastNotNull', 'max'])
+  + { gridPos: { w: 12, h: 12 } };
 
 // ==========================================
 // Threadpools Row Panels
@@ -444,6 +483,7 @@ local jvmGCTimePanel =
 // ==========================================
 local clusterRow = panel.row.new('Cluster');
 local shardsRow = panel.row.new('Shards');
+local analysisRow = panel.row.new('Analysis');
 local threadpoolsRow = panel.row.new('Threadpools');
 local systemRow = panel.row.new('System');
 local docsAndLatenciesRow = panel.row.new('Documents and Latencies');
@@ -476,6 +516,11 @@ local jvmRow = panel.row.new('JVM');
           // Shards row
           shardsRow,
           shardsTypePanel,
+
+          // Analysis row
+          analysisRow,
+          analysisIndicesPanel,
+          analysisUsagePanel,
 
           // Threadpools row
           threadpoolsRow,
