@@ -27,6 +27,7 @@
         /.*
         (opensearch_node_shards_number\{
             cluster="yamlRestTest",
+            cluster_uuid="[^"]+",
             node="[^"]+",
             nodeid="[^"]+",
             type="(primary|replica|relocating|initializing)",
@@ -53,6 +54,7 @@
         /.*
         (opensearch_node_shards_number\{
             cluster="yamlRestTest",
+            cluster_uuid="[^"]+",
             node="yamlRestTest-[01]",
             nodeid="[^"]+",
             type="(primary|replica|relocating|initializing)",

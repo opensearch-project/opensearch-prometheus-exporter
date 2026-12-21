@@ -44,13 +44,16 @@ This plugin was started as a fork of the Prometheus exporter for Elasticsearch®
     - File System
     - Circuit Breaker
     - Search Backpressure
+    - Version and build
 - Indices status
-- Cluster settings (notably [disk watermarks](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-routing-and-allocation-settings) that can be updated dynamically, and the shard routing allocation mode `cluster.routing.allocation.enable` exposed as `opensearch_cluster_routing_allocation_enabled` with values `0=all`, `1=primaries`, `2=new_primaries`, `3=none`)
+- Shard status (opt-in, see [Shard level metrics](#shard-level-metrics))
+- Exporter plugin version and git revision
+- Cluster settings (notably [disk watermarks](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-routing-and-allocation-settings) and the [maximum number of shards per node](https://docs.opensearch.org/latest/install-and-configure/configuring-opensearch/cluster-settings/#cluster-level-shard-block-and-task-settings) that can be updated dynamically, and the shard routing allocation mode `cluster.routing.allocation.enable` exposed as `opensearch_cluster_routing_allocation_enabled` with values `0=all`, `1=primaries`, `2=new_primaries`, `3=none`)
 
 ### Shards per node
 
 `opensearch_node_shards_number` (with the default `opensearch_` prefix) reports the number of shard copies allocated
-to each node, with the standard `cluster`, `node` and `nodeid` labels. It is reported for the same nodes as the other
+to each node, with the standard `cluster`, `cluster_uuid`, `node` and `nodeid` labels. It is reported for the same nodes as the other
 node metrics, see [Nodes filter](#nodes-filter). The `type` label splits the shards into disjoint groups, so their
 sum is the total number of shard copies on the node:
 
@@ -88,7 +91,7 @@ OpenSearch's cumulative values and reset when the node restarts.
 | `opensearch_search_backpressure_resource_tracker_current_avg_bytes` | `task`, `tracker` | Average current heap or native-memory usage, in bytes |
 | `opensearch_search_backpressure_resource_tracker_rolling_avg_bytes` | `task`, `tracker` | Rolling average heap usage, in bytes |
 
-Every metric also has the standard `cluster`, `node`, and `nodeid` labels. The `task`
+Every metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. The `task`
 label is `search_task` or `search_shard_task`. The `tracker` label is an OpenSearch
 resource tracker name, such as `cpu_usage_tracker`, `elapsed_time_tracker`,
 `heap_usage_tracker`, or `native_memory_usage_tracker`. Labels never contain task IDs
@@ -96,6 +99,79 @@ or query text. Only fields reported by OpenSearch are emitted: millisecond metri
 are omitted for memory trackers, and byte metrics are omitted for time trackers. Native
 memory has no rolling average. Missing task or tracker statistics are omitted rather
 than reported as zero. No additional exporter configuration is required.
+
+### Version metrics
+
+The exporter exposes the version and build of the node that served the scrape, with the
+same values as the [`GET /`](https://docs.opensearch.org/latest/api-reference/) API of
+that node:
+
+| Metric | Additional labels | Value |
+| --- | --- | --- |
+| `opensearch_version_info` | `version`, `distribution`, `build_type`, `build_hash`, `build_date`, `lucene_version` | Always 1 |
+
+The metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. It is reported
+only for the node that served the scrape, whatever the [nodes filter](#nodes-filter). When
+Prometheus scrapes every node, it shows the version of each node, for example to spot
+nodes left behind during a rolling upgrade:
+
+```
+count by (cluster) (count by (cluster, version) (opensearch_version_info)) > 1
+```
+
+### Shard limit alert
+
+OpenSearch rejects the creation of new shards when the cluster reaches
+`cluster.max_shards_per_node` multiplied by the number of data nodes. All shards of
+open indices count towards this limit, including unassigned ones. This query returns
+the clusters that use more than 90% of their shard limit:
+
+```
+sum by (cluster) (
+  max by (cluster, type) (opensearch_cluster_shards_number{type=~"active|initializing|unassigned"})
+)
+/ max by (cluster) (opensearch_cluster_max_shards_per_node * opensearch_cluster_datanodes_number)
+> 0.9
+```
+
+The `max by` aggregations remove the duplicate series when Prometheus scrapes more
+than one node of the same cluster.
+
+### Exporter build metrics
+
+The exporter exposes information about the exporter plugin itself, for the node that
+served the scrape:
+
+| Metric | Additional labels | Value |
+| --- | --- | --- |
+| `opensearch_exporter_build_info` | `version`, `revision`, `java_version` | Always 1 |
+
+The metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. `version` is the
+plugin version (such as `3.9.0.0`), `revision` is the git commit the plugin was built from
+(`unknown` when built outside a git checkout), and `java_version` is the version of the Java
+runtime of the node. When Prometheus scrapes every node, it shows which plugin version each
+node runs, for example during a rolling upgrade.
+
+### Cluster manager throttling metrics
+
+The exporter exposes the statistics from `/_nodes/stats/cluster_manager_throttling` using
+the following metrics (with the default `opensearch_` prefix). Like the other node
+statistics they are gauges holding OpenSearch's cumulative counts, which reset when the
+node restarts, so use `rate()` or `increase()` to see how many tasks were throttled over time.
+
+| Metric | Additional labels | Value |
+|--------|-------------------|-------|
+| `opensearch_cluster_manager_throttling_total_throttled_tasks_count` | | Total number of throttled cluster manager tasks |
+| `opensearch_cluster_manager_throttling_throttled_tasks_per_task_type_count` | `task_type` | Number of throttled cluster manager tasks per task type |
+
+Every metric also has the standard `cluster`, `cluster_uuid`, `node`, and `nodeid` labels. The `task_type`
+label is the name of a cluster manager task, such as `put-mapping`. A task type is reported
+only after a task of that type has been throttled, so the per task type metric has no
+series on a node where nothing was throttled. Nothing is reported for a node that does not
+return throttling statistics.
+
+Throttling happens only on the elected cluster manager, so only that node reports values other than 0. With the default
+[nodes filter](#nodes-filter) (`_local`), you see them only if Prometheus scrapes the cluster manager node or every node.
 
 ## Compatibility Matrix
 
@@ -107,7 +183,7 @@ You need to install the plugin on every OpenSearch node that will be scraped by 
 
 To **install** the plugin:
 
-`./bin/opensearch-plugin install https://github.com/opensearch-project/opensearch-prometheus-exporter/releases/download/3.9.0.0/prometheus-exporter-3.9.0.0.zip`
+`./bin/opensearch-plugin install https://github.com/opensearch-project/opensearch-prometheus-exporter/releases/download/3.10.1.0/prometheus-exporter-3.10.1.0.zip`
 
 To **remove** the plugin.
 
@@ -154,6 +230,68 @@ If you do not need detailed index level metrics **it is recommended to disable i
 prometheus.indices: false
 ```
 
+#### Shard level metrics
+
+Whether to export shard level metrics or not. Default value: `false`.
+
+Shard level metrics are exported for every shard copy (primary and replica) of the indices selected by the
+[indices filter](#indices-filter), so they can produce many more time series than index level metrics
+(see [Number of time series](#number-of-time-series)).
+They are only exported when [index level metrics](#index-level-metrics) are enabled as well.
+
+To enable shard level metrics use:
+```
+prometheus.shards: true
+```
+
+| Metric | Value |
+| --- | --- |
+| `opensearch_index_shard_doc_number` | Number of documents in the shard copy |
+| `opensearch_index_shard_doc_deleted_number` | Number of deleted documents in the shard copy |
+| `opensearch_index_shard_store_size_bytes` | Store size of the shard copy in bytes |
+
+Every metric has the `cluster`, `cluster_uuid`, `index`, `shard` (shard number), `primary` (`true` or `false`) and `nodeid`
+(ID of the node holding the shard copy) labels.
+The document count is the Lucene document count of the shard, which includes nested documents. This makes it
+suitable for alerting before a shard reaches the Lucene limit of 2,147,483,519 documents per shard, for example:
+```
+max by (cluster, index, shard) (opensearch_index_shard_doc_number + opensearch_index_shard_doc_deleted_number) > 2e9
+```
+
+##### Number of time series
+
+Every node returns the shard level metrics of the whole cluster, not only of its own shard copies, and all nodes
+return the same label values. Index level metrics work the same way. Prometheus adds target labels such as
+`instance` at scrape time, so when it scrapes N nodes it stores N copies of every series. For example, with 5,000
+shard copies and 10 scraped nodes, the three shard level metrics add 150,000 series.
+
+On large clusters, scrape the index and shard level metrics from a single target per cluster. Either scrape one
+node, or a Service or load balancer, so that the `instance` label does not change. To still collect node metrics from every node,
+use two scrape jobs, and drop the cluster wide index and shard level metrics in the job that scrapes every node:
+```yaml
+scrape_configs:
+  # Node metrics from every node
+  - job_name: opensearch-nodes
+    metrics_path: /_prometheus/metrics
+    # ... targets: every node
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: opensearch_index_.*
+        action: drop
+  # Index and shard level metrics from one target per cluster
+  - job_name: opensearch-cluster
+    metrics_path: /_prometheus/metrics
+    # ... target: one node, Service or load balancer
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: opensearch_index_.*
+        action: keep
+```
+Alternatively, scrape a single target with [`prometheus.nodes.filter: "_all"`](#nodes-filter) to get the node
+metrics of all nodes from it as well. The [indices filter](#indices-filter) limits which indices get shard level
+series. Queries that aggregate away `instance`, such as the `max by (...)` alert above, return the same result
+however many nodes are scraped.
+
 #### Cluster settings
 
 Whether to export cluster settings metrics or not. Default value: `true`.
@@ -162,6 +300,34 @@ To disable exporting cluster settings use:
 ```
 prometheus.cluster.settings: false
 ```
+
+#### Cluster analysis statistics
+
+Whether to export which analyzers, tokenizers, token filters and character filters the indices of the cluster use, the same
+statistics as the `indices.analysis` section of the [cluster stats API](https://opensearch.org/docs/latest/api-reference/cluster-api/cluster-stats/).
+Default value: `false`.
+
+The statistics are computed from the settings and mappings of all indices, so they are off by default. The result is reused
+as long as the metadata of the cluster does not change.
+
+To enable exporting analysis statistics use:
+```
+prometheus.cluster.analysis: true
+```
+
+Two metrics are exported for every component, with the labels `kind` and `name`:
+
+* `opensearch_cluster_analysis_usage_number`: how many times the component is used,
+* `opensearch_cluster_analysis_indices_number`: in how many indices it is used.
+
+The `kind` is one of `char_filter_type`, `tokenizer_type`, `filter_type`, `analyzer_type` (the types of the components
+that indices define themselves, e.g. `custom`) or `built_in_char_filter`, `built_in_tokenizer`, `built_in_filter`,
+`built_in_analyzer` (the names of the built-in components that are used). The names that users give their own components
+are not exported.
+
+The statistics count every index of the cluster, hidden and system indices included, as the `indices.analysis` section of the
+cluster stats API does. A name can therefore come from an index that you do not use yourself, for example the system index of
+a plugin. The [indices filter](#indices-filter) (`prometheus.indices_filter.*`) does not apply to these metrics.
 
 #### Nodes filter
 

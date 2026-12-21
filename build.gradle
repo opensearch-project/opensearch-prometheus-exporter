@@ -49,7 +49,7 @@ def pluginDescription = pluginDescription
 def pluginClassName = pluginClassname
 
 checkstyle {
-    toolVersion = '10.12.1'
+    toolVersion = libs.versions.checkstyle.get()
     showViolations true
     configDirectory.set(rootProject.file("config/checkstyle/"))
 }
@@ -118,7 +118,7 @@ configurations {
 }
 
 configurations.all {
-    resolutionStrategy.force 'com.google.errorprone:error_prone_annotations:2.52.0'
+    resolutionStrategy.force 'com.google.errorprone:error_prone_annotations:2.53.0'
     resolutionStrategy.force 'org.jspecify:jspecify:1.0.1'
 }
 
@@ -130,7 +130,7 @@ dependencies {
 
 restResources {
     restApi {
-        includeCore '_common', 'cat', 'cluster', 'nodes', 'indices', 'index', 'search'
+        includeCore '_common', 'cat', 'cluster', 'nodes', 'indices', 'index', 'search', 'info'
     }
 }
 
@@ -147,11 +147,29 @@ task integTest(type: RestIntegTestTask) {
     description = "Run tests against a cluster"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
-    filter {
-        excludeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
-    }
+    // Exclude by class file rather than by test name filter: a name filter still
+    // loads the class, whose static init requires the BWC system properties.
+    exclude 'org/opensearch/plugin/prometheus/bwc/**'
 }
 tasks.named("check").configure { dependsOn(integTest) }
+
+// Exporter build information exposed as the opensearch_exporter_build_info metric. The git revision is the same
+// value as the "Change" entry of the jar manifest. The build date is left out on purpose: it would change the
+// resources, and thus invalidate the jar and the tests, on every build.
+def generateBuildInfo = tasks.register('generateBuildInfo') {
+    def outputDir = layout.buildDirectory.dir('generated/build-info-resources')
+    def pluginVersion = project.version.toString()
+    def gitRevision = org.opensearch.gradle.info.BuildParams.gitRevision ?: 'unknown'
+    inputs.property('version', pluginVersion)
+    inputs.property('revision', gitRevision)
+    outputs.dir(outputDir)
+    doLast {
+        def file = outputDir.get().file('org/opensearch/plugin/prometheus/collector/exporter-build.properties').asFile
+        file.parentFile.mkdirs()
+        file.text = "version=${pluginVersion}\nrevision=${gitRevision}\n"
+    }
+}
+sourceSets.main.resources.srcDir(generateBuildInfo)
 
 // Temporary disable task :testingConventions
 testingConventions.enabled = false
