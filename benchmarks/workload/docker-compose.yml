@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The OpenSearch Contributors require contributions made to
+# this file be licensed under the Apache-2.0 license or a
+# compatible open source license.
+#
+# A cluster of two nodes for benchmarks/compare-cluster.sh. Only the first node is reachable, on port ${PORT}.
+
+name: prometheus-exporter-benchmark
+
+x-node: &node
+  image: opensearchproject/opensearch:${OPENSEARCH_VERSION}
+  entrypoint: ["bash", "-c", "bin/opensearch-plugin install --batch file:///plugin.zip > /dev/null && exec ./opensearch-docker-entrypoint.sh"]
+  environment: &environment
+    cluster.name: benchmark
+    discovery.seed_hosts: node-1,node-2
+    cluster.initial_cluster_manager_nodes: node-1
+    cluster.max_shards_per_node: "20000"
+    # A nearly full disk of the machine must not block the creation of indices
+    cluster.routing.allocation.disk.threshold_enabled: "false"
+    # The nodes are restarted for every measurement, so many shards must recover quickly
+    cluster.routing.allocation.node_initial_primaries_recoveries: "100"
+    cluster.routing.allocation.node_concurrent_recoveries: "100"
+    # Query insights would create its own indices during the benchmark
+    search.insights.top_queries.latency.enabled: "false"
+    search.insights.top_queries.cpu.enabled: "false"
+    search.insights.top_queries.memory.enabled: "false"
+    DISABLE_SECURITY_PLUGIN: "true"
+    DISABLE_INSTALL_DEMO_CONFIG: "true"
+    DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+    OPENSEARCH_JAVA_OPTS: -Xms${HEAP} -Xmx${HEAP}
+
+services:
+  node-1:
+    <<: *node
+    environment:
+      <<: *environment
+      node.name: node-1
+    volumes:
+      - ${PLUGIN_ZIP}:/plugin.zip:ro
+      - data-1:/usr/share/opensearch/data
+    ports:
+      - 127.0.0.1:${PORT}:9200
+  node-2:
+    <<: *node
+    environment:
+      <<: *environment
+      node.name: node-2
+    volumes:
+      - ${PLUGIN_ZIP}:/plugin.zip:ro
+      - data-2:/usr/share/opensearch/data
+
+volumes:
+  data-1:
+  data-2:

@@ -1,11 +1,16 @@
 # Benchmarks
 
-These benchmarks show whether a change makes a scrape slower, bigger or more memory hungry. They need only a JDK.
+These benchmarks show whether a change makes a scrape slower, bigger or more memory hungry. There are two kinds:
 
-They measure how the plugin builds the response from statistics that are already collected. They use generated statistics,
-so they do **not** cover the requests to the cluster, the threads that do the work, or the effect on other traffic.
+| Script | What it measures | Needs |
+| --- | --- | --- |
+| `compare.sh` | Building the response from generated statistics: time, allocated memory, size | JDK |
+| `compare-cluster.sh` | Whole scrapes of a cluster, and small searches with and without scrapes | JDK, Docker, OpenSearch Benchmark |
 
-## Compare two versions
+Start with `compare.sh`. It is faster and shows smaller changes. Use `compare-cluster.sh` too if you change the requests to the
+cluster, the threads that do the work, or the settings.
+
+## Compare how the response is built
 
 ```bash
 benchmarks/compare.sh main HEAD --scenario medium
@@ -30,7 +35,37 @@ Close other programs and keep a laptop plugged in. Run `benchmarks/compare.sh --
 To check your machine, compare a version with itself: `benchmarks/compare.sh HEAD HEAD`. Every verdict should be
 `no clear change`.
 
-## Benchmarks and scenarios
+## Compare scrapes of a cluster
+
+Install [OpenSearch Benchmark](https://github.com/opensearch-project/opensearch-benchmark) 2.5. It needs Python 3.10, 3.11 or
+3.13:
+
+```bash
+python3.13 -m venv ~/osb && ~/osb/bin/pip install opensearch-benchmark==2.5.0
+OPENSEARCH_BENCHMARK=~/osb/bin/opensearch-benchmark benchmarks/compare-cluster.sh main HEAD
+```
+
+The script starts two nodes in Docker on port 19200, creates the indices once, and then restarts the nodes with one version of the
+plugin after the other. It removes the containers and their data at the end. Docker needs about 6 GB of memory. Both versions must
+be built for the same version of OpenSearch, but only the current checkout needs this module.
+
+| Result | What it measures |
+| --- | --- |
+| `scrape` | One scrape per second while nothing else is running, compressed like those of Prometheus |
+| `search-alone` | Small searches, 200 per second, without scrapes |
+| `search-while-scraping` | The same searches during one scrape per second. Compare it with `search-alone` of the same version |
+| `scrape-while-searching` | The scrapes during these searches |
+
+Searches that fail, for example because the scrapes use too much memory, are reported as `failed, %`. This row is left out if
+nothing failed. If more than 10% of the requests of a round failed, its times are not used: a rejected request is very fast.
+
+One scrape per second is much more often than usual. It gives enough results in a short time, but it also puts more load on the
+cluster than a normal Prometheus server.
+
+Use `--setting` to measure other settings, for example `--setting prometheus.indices=false`. See
+`benchmarks/compare-cluster.sh --help` for all options.
+
+## Benchmarks and scenarios of `compare.sh`
 
 | Benchmark | What it measures |
 | --- | --- |
