@@ -77,3 +77,53 @@
   - do:
       indices.delete:
         index: twitter
+
+---
+"Number of shards per node":
+
+  # One shard with one replica on two nodes: one node has the primary shard, the other one has the replica
+  - do:
+      indices.create:
+        index: twitter
+        body:
+          settings:
+            index:
+              number_of_shards: 1
+              number_of_replicas: 1
+
+  - do:
+      cluster.health:
+        index: twitter
+        wait_for_status: green
+        wait_for_no_relocating_shards: true
+        wait_for_no_initializing_shards: true
+
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.nodes.filter: "_all"
+        flat_settings: true
+
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: |
+        /(?s)^(?=.*opensearch_node_shards_number\{[^}]*type="primary",\}\ 1\.0\n)(?=.*opensearch_node_shards_number\{[^}]*type="primary",\}\ 0\.0\n).*$/
+
+  - match:
+      $body: |
+        /(?s)^(?=.*opensearch_node_shards_number\{[^}]*type="replica",\}\ 1\.0\n)(?=.*opensearch_node_shards_number\{[^}]*type="replica",\}\ 0\.0\n).*$/
+
+  # Test clean up...
+  - do:
+      cluster.put_settings:
+        body:
+          transient:
+            prometheus.nodes.filter: null
+        flat_settings: true
+
+  - do:
+      indices.delete:
+        index: twitter

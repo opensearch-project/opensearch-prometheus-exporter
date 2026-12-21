@@ -47,6 +47,16 @@ public class PrometheusNodeShardsTests extends OpenSearchTestCase {
         assertNull(data.getShards("node-other", NodeShardsData.PRIMARY));
     }
 
+    public void testNodesThatCannotHoldShardsAreNotReported() throws IOException {
+        // The routing table has no entry for nodes that cannot hold shards, such as dedicated cluster managers
+        NodeShardsData data = new NodeShardsData(routingNodes(), List.of("node-empty", "node-manager"));
+
+        assertNull(data.getShards("node-manager", NodeShardsData.PRIMARY));
+        String text = collect(data, node("node-empty"), node("node-manager"));
+        assertSample(text, "node-empty", "primary", 0);
+        assertEquals(4, samples(text, "opensearch_node_shards_number{").size());
+    }
+
     public void testSerializationRoundTrip() throws IOException {
         NodeShardsData data = new NodeShardsData(routingNodes(), List.of("node-a", "node-b"));
         NodeShardsData copy;

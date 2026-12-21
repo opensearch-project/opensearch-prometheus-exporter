@@ -53,9 +53,10 @@ This plugin was started as a fork of the Prometheus exporter for Elasticsearch®
 ### Shards per node
 
 `opensearch_node_shards_number` (with the default `opensearch_` prefix) reports the number of shard copies allocated
-to each node, with the standard `cluster`, `cluster_uuid`, `node` and `nodeid` labels. It is reported for the same nodes as the other
-node metrics, see [Nodes filter](#nodes-filter). The `type` label splits the shards into disjoint groups, so their
-sum is the total number of shard copies on the node:
+to each node, with the standard `cluster`, `cluster_uuid`, `node` and `nodeid` labels. It is reported for the same
+nodes as the other node metrics, see [Nodes filter](#nodes-filter), except nodes that cannot hold shards, such as
+dedicated cluster managers. The `type` label splits the shards into disjoint groups, so their sum is the total number
+of shard copies on the node:
 
 | `type` | Shards |
 | --- | --- |
@@ -68,8 +69,12 @@ The values are counted from the routing table of the cluster state of the node s
 extra request. For example, to see how evenly shards are spread across nodes:
 
 ```
-sum by (cluster, node) (opensearch_node_shards_number)
+sum by (cluster, node) (max by (cluster, node, type) (opensearch_node_shards_number))
 ```
+
+The `max by` aggregation removes the duplicate series when the nodes filter selects more than one node and Prometheus
+scrapes more than one of them. The limit `cluster.max_shards_per_node` applies to the cluster as a whole, not to a
+single node, see [Shard limit alert](#shard-limit-alert).
 
 ### Search backpressure metrics
 

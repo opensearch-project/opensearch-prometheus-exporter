@@ -44,22 +44,23 @@ public class NodeShardsData implements Writeable {
     private final Map<String, Map<String, Integer>> shardsByNode;
 
     /**
-     * Counts the shards of the given nodes.
+     * Counts the shards of the given nodes. Nodes that cannot hold shards, such as dedicated cluster managers, are left out.
      * @param routingNodes {@link RoutingNodes} of the cluster state
      * @param nodeIds IDs of the nodes to count the shards of
      */
     public NodeShardsData(RoutingNodes routingNodes, Iterable<String> nodeIds) {
         Map<String, Map<String, Integer>> result = new HashMap<>();
         for (String nodeId : nodeIds) {
+            RoutingNode routingNode = routingNodes.node(nodeId);
+            if (routingNode == null) {
+                continue;
+            }
             Map<String, Integer> counts = new HashMap<>();
             for (String type : TYPES) {
                 counts.put(type, 0);
             }
-            RoutingNode routingNode = routingNodes.node(nodeId);
-            if (routingNode != null) {
-                for (ShardRouting shard : routingNode) {
-                    counts.merge(type(shard), 1, Integer::sum);
-                }
+            for (ShardRouting shard : routingNode) {
+                counts.merge(type(shard), 1, Integer::sum);
             }
             result.put(nodeId, counts);
         }
