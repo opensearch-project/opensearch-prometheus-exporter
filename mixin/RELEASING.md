@@ -8,7 +8,7 @@
 ## 1. Generate Grafana dashboard and Prometheus alert files
 
 ```shell
-make clean & make
+make clean && make
 ```
 
 ## 2. Create new release tag

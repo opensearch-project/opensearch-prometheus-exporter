@@ -1,6 +1,6 @@
 # Mixin for OpenSearch
 
-This repository branch contains a "Mixin" for OpenSearch® which is a set of Grafana® Dashboard(s) and Prometheus® Rules and Alerts.
+This folder contains a "Mixin" for OpenSearch® which is a set of Grafana® Dashboard(s) and Prometheus® Rules and Alerts.
 
 - [Introduction](#introduction)
 - [Compatibility with the Prometheus Exporter Plugin](#compatibility-with-the-prometheus-exporter-plugin)
@@ -72,10 +72,8 @@ for tool in jsonnet jsonnetfmt jb promtool; do echo -n "[$tool]: "; eval "$tool 
 ### How to Build the Mixin
 
 ```shell
-export MIXIN_FOLDER=prometheus-exporter-mixin
-git clone git@github.com:aiven/prometheus-exporter-plugin-for-opensearch.git ${MIXIN_FOLDER}
-cd ${MIXIN_FOLDER}
-git checkout mixin
+git clone https://github.com/opensearch-project/opensearch-prometheus-exporter.git
+cd opensearch-prometheus-exporter/mixin
 jb install
 make clean && make
 ```
@@ -88,6 +86,8 @@ opensearch.json
 prometheus_alerts.yaml
 prometheus_recording_rules.yaml
 ```
+
+Before you open a pull request run `make lint`. It checks the formatting, the Prometheus rules and alerts, and the syntax of the dashboard queries. The CI runs the same checks and attaches the generated files to the workflow run.
 
 Some parameters and thresholds of Prometheus alerts can be customized in the [`config.libsonnet`](config.libsonnet) file (don't forget to call `make` again).
 
