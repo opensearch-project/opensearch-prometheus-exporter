@@ -436,6 +436,10 @@ To run individual integration rest test file use:
   -Dtests.method="test {yaml=/20_11_index_level_metrics_disabled/Dynamically disable index level metrics}"
 ```
 
+### Benchmarks
+
+To measure how a change affects the performance of a scrape, see [benchmarks/README.md](benchmarks/README.md).
+
 ### BWC Testing
 
 Backward Compatibility (BWC) Testing is run manually using provided shell script:
