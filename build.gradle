@@ -103,7 +103,7 @@ repositories {
 }
 
 configurations.all {
-    resolutionStrategy.force "com.google.errorprone:error_prone_annotations:2.53.0"
+    resolutionStrategy.force "com.google.errorprone:error_prone_annotations:2.54.0"
 }
 
 // The jacoco plugin is applied by OpenSearch build-tools. Without an explicit version, Gradle's default
