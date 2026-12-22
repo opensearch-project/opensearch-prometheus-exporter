@@ -63,6 +63,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
     private final String clusterUUID;
     private ClusterStatsData clusterStatsData = null;
     @Nullable private final AnalysisStats analysisStats;
+    @Nullable private final NodeShardsData nodeShardsData;
 
     /**
      * A constructor that materializes the instance from {@link StreamInput}.
@@ -78,6 +79,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         clusterUUID = in.readString();
         clusterStatsData = new ClusterStatsData(in);
         analysisStats = in.readOptionalWriteable(AnalysisStats::new);
+        nodeShardsData = in.readOptionalWriteable(NodeShardsData::new);
     }
 
     /**
@@ -91,6 +93,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
      * @param settings Settings
      * @param clusterSettings ClusterSettings
      * @param analysisStats The analysis statistics of the cluster, or null if they are not collected
+     * @param nodeShardsData NodeShardsData of the selected nodes
      */
     public NodePrometheusMetricsResponse(ClusterHealthResponse clusterHealth,
                                          NodesInfoResponse localNodesInfoResponse,
@@ -100,13 +103,15 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
                                          String clusterUUID,
                                          Settings settings,
                                          ClusterSettings clusterSettings,
-                                         @Nullable AnalysisStats analysisStats) {
+                                         @Nullable AnalysisStats analysisStats,
+                                         @Nullable NodeShardsData nodeShardsData) {
         this.clusterHealth = clusterHealth;
         this.nodesInfoResponse = localNodesInfoResponse;
         this.nodeStats = nodesStats;
         this.indicesStats = indicesStats;
         this.clusterUUID = clusterUUID;
         this.analysisStats = analysisStats;
+        this.nodeShardsData = nodeShardsData;
         if (clusterStateResponse != null) {
             this.clusterStatsData = new ClusterStatsData(clusterStateResponse, settings, clusterSettings);
         }
@@ -169,6 +174,15 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         return this.analysisStats;
     }
 
+    /**
+     * Get internal {@link NodeShardsData} object.
+     * @return NodeShardsData object
+     */
+    @Nullable
+    public NodeShardsData getNodeShardsData() {
+        return this.nodeShardsData;
+    }
+
     @Override
     public void writeTo(StreamOutput out) throws IOException {
         clusterHealth.writeTo(out);
@@ -178,5 +192,6 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
         out.writeString(clusterUUID);
         clusterStatsData.writeTo(out);
         out.writeOptionalWriteable(analysisStats);
+        out.writeOptionalWriteable(nodeShardsData);
     }
 }

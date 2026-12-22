@@ -33,6 +33,7 @@ package org.opensearch.plugin.prometheus.collector;
 import org.opensearch.action.admin.cluster.stats.AnalysisStats;
 import org.opensearch.action.admin.cluster.stats.IndexFeatureStats;
 import org.opensearch.plugin.prometheus.action.ClusterStatsData;
+import org.opensearch.plugin.prometheus.action.NodeShardsData;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.Build;
 import org.opensearch.Version;
@@ -121,6 +122,7 @@ public class PrometheusMetricsCollector {
 
         registerClusterMetrics();
         registerNodeMetrics();
+        registerNodeShardsMetrics();
         registerIndicesMetrics();
         registerPerIndexMetrics();
         registerPerShardMetrics();
@@ -181,6 +183,21 @@ public class PrometheusMetricsCollector {
             catalog.setClusterGauge("cluster_is_timedout_bool", chr.isTimedOut() ? 1 : 0);
 
             catalog.setClusterGauge("cluster_inflight_fetch_number", chr.getNumberOfInFlightFetch());
+        }
+    }
+
+    private void registerNodeShardsMetrics() {
+        catalog.registerNodeGauge("node_shards_number", "Number of shards allocated to the node", "type");
+    }
+
+    private void updateNodeShardsMetrics(Tuple<String, String> nodeInfo, @Nullable NodeShardsData nsd) {
+        if (nsd != null) {
+            for (String type : NodeShardsData.TYPES) {
+                Integer shards = nsd.getShards(nodeInfo.v2(), type);
+                if (shards != null) {
+                    catalog.setNodeGauge(nodeInfo, "node_shards_number", shards, type);
+                }
+            }
         }
     }
 
@@ -1299,7 +1316,7 @@ public class PrometheusMetricsCollector {
                               NodeStats[] nodeStats,
                               @Nullable IndicesStatsResponse indicesStats,
                               @Nullable ClusterStatsData clusterStatsData) {
-        updateMetrics(originNodeName, originNodeId, clusterHealthResponse, nodeStats, indicesStats, clusterStatsData, null);
+        updateMetrics(originNodeName, originNodeId, clusterHealthResponse, nodeStats, indicesStats, clusterStatsData, null, null);
     }
 
     /**
@@ -1311,13 +1328,15 @@ public class PrometheusMetricsCollector {
      * @param indicesStats statistics of the indices
      * @param clusterStatsData selected cluster settings
      * @param analysisStats analysis statistics of the cluster, null if they are not collected
+     * @param nodeShardsData number of shards of the nodes, null if they are not collected
      */
     public void updateMetrics(String originNodeName, String originNodeId,
                               @Nullable ClusterHealthResponse clusterHealthResponse,
                               NodeStats[] nodeStats,
                               @Nullable IndicesStatsResponse indicesStats,
                               @Nullable ClusterStatsData clusterStatsData,
-                              @Nullable AnalysisStats analysisStats) {
+                              @Nullable AnalysisStats analysisStats,
+                              @Nullable NodeShardsData nodeShardsData) {
         Summary.Timer timer = catalog.startSummaryTimer(
                 new Tuple<>(originNodeName, originNodeId),
                 "metrics_generate_time_seconds");
@@ -1330,6 +1349,7 @@ public class PrometheusMetricsCollector {
             Tuple<String, String> nodeInfo = new Tuple<>(nodeName, nodeID);
 
             updateNodeMetrics(nodeInfo, s);
+            updateNodeShardsMetrics(nodeInfo, nodeShardsData);
             updateIndicesMetrics(nodeInfo, s.getIndices());
             updateTransportMetrics(nodeInfo, s.getTransport());
             updateHTTPMetrics(nodeInfo, s.getHttp());

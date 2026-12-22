@@ -64,6 +64,9 @@ import org.opensearch.threadpool.ThreadPool;
 import org.opensearch.transport.Transports;
 import org.opensearch.transport.TransportService;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Transport action class for Prometheus Exporter plugin.
  *
@@ -128,6 +131,7 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
         private NodesStatsResponse nodesStatsResponse = null;
         private IndicesStatsResponse indicesStatsResponse = null;
         private ClusterStateResponse clusterStateResponse = null;
+        private NodeShardsData nodeShardsData = null;
 
         // read the state of prometheus dynamic settings only once at the beginning of the async request
         private final boolean isPrometheusIndices = prometheusSettings.getPrometheusIndices();
@@ -199,7 +203,7 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
 
         private void respond(@Nullable AnalysisStats analysisStats) {
             listener.onResponse(buildResponse(clusterHealthResponse, localNodesInfoResponse, nodesStatsResponse, indicesStatsResponse,
-                    clusterStateResponse, analysisStats));
+                    clusterStateResponse, analysisStats, nodeShardsData));
         }
 
         private final ActionListener<ClusterStateResponse> clusterStateResponseActionListener =
@@ -239,6 +243,13 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
                 @Override
                 public void onResponse(NodesStatsResponse nodeStats) {
                     nodesStatsResponse = nodeStats;
+                    // Shards per node are counted from the routing table of the local cluster state (like the cluster
+                    // health above), for the same nodes as the nodes stats, i.e. the nodes selected by the nodes filter.
+                    List<String> nodeIds = new ArrayList<>();
+                    for (NodeStats ns : nodeStats.getNodes()) {
+                        nodeIds.add(ns.getNode().getId());
+                    }
+                    nodeShardsData = new NodeShardsData(clusterService.state().getRoutingNodes(), nodeIds);
                     if (isPrometheusIndices) {
                         client.admin().indices().stats(indicesStatsRequest, indicesStatsResponseActionListener);
                     } else {
@@ -289,7 +300,8 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
                                                               NodesStatsResponse nodesStats,
                                                               @Nullable IndicesStatsResponse indicesStats,
                                                               @Nullable ClusterStateResponse clusterStateResponse,
-                                                              @Nullable AnalysisStats analysisStats) {
+                                                              @Nullable AnalysisStats analysisStats,
+                                                              @Nullable NodeShardsData nodeShardsData) {
             NodePrometheusMetricsResponse response = new NodePrometheusMetricsResponse(
                     clusterHealth,
                     localNodesInfoResponse,
@@ -297,7 +309,7 @@ public class TransportNodePrometheusMetricsAction extends HandledTransportAction
                     indicesStats, clusterStateResponse,
                     // Same source as the cluster_uuid returned by GET / on this node.
                     clusterService.state().metadata().clusterUUID(),
-                    settings, clusterSettings, analysisStats);
+                    settings, clusterSettings, analysisStats, nodeShardsData);
             if (logger.isTraceEnabled()) {
                 logger.trace("Return response: [{}]", response);
             }

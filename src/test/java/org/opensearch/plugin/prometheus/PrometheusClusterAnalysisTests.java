@@ -173,7 +173,7 @@ public class PrometheusClusterAnalysisTests extends OpenSearchTestCase {
         PrometheusMetricsCollector collector = new PrometheusMetricsCollector(
                 new PrometheusMetricsCatalog("test-cluster", "test-cluster-uuid", "opensearch_"), false, false);
         collector.registerMetrics();
-        collector.updateMetrics("origin", "origin-id", null, new NodeStats[0], null, null, analysisStats);
+        collector.updateMetrics("origin", "origin-id", null, new NodeStats[0], null, null, analysisStats, null);
         return collector.getTextContent();
     }
 
