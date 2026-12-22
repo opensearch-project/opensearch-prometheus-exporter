@@ -138,6 +138,14 @@ test {
     include '**/*Tests.class'
 }
 
+// MixinMetricNamesTests checks that the plugin has all the metrics that the mixin uses
+processTestResources {
+    from('mixin') {
+        include 'alerts/**', 'dashboards/**', 'rules/**'
+        into 'mixin'
+    }
+}
+
 // Print more details if any deprecated APIs are used
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xlint:deprecation']

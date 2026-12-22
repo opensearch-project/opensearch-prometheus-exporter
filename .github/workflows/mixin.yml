@@ -1,0 +1,62 @@
+name: Build and Check Mixin
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "mixin/**"
+      - ".github/workflows/mixin.yml"
+  pull_request:
+    paths:
+      - "mixin/**"
+      - ".github/workflows/mixin.yml"
+
+permissions:
+  contents: read
+
+env:
+  JSONNET_VERSION: v0.22.0
+  JSONNET_BUNDLER_VERSION: v0.6.1
+  PROMETHEUS_VERSION: 3.17.0
+  PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+
+jobs:
+  mixin:
+    name: Build and check mixin
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mixin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install jsonnet and jsonnet-bundler
+        run: |
+          export GOBIN="$RUNNER_TEMP/bin"
+          go install "github.com/google/go-jsonnet/cmd/jsonnet@$JSONNET_VERSION"
+          go install "github.com/google/go-jsonnet/cmd/jsonnetfmt@$JSONNET_VERSION"
+          go install "github.com/jsonnet-bundler/jsonnet-bundler/cmd/jb@$JSONNET_BUNDLER_VERSION"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install promtool
+        run: |
+          name="prometheus-$PROMETHEUS_VERSION.linux-amd64"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/prometheus/prometheus/releases/download/v$PROMETHEUS_VERSION/$name.tar.gz"
+          echo "$PROMETHEUS_SHA256  $name.tar.gz" | sha256sum --check
+          tar -xzf "$name.tar.gz" -C bin --strip-components=1 "$name/promtool"
+
+      - name: Install the mixin dependencies
+        run: jb install
+
+      - name: Build the dashboard, alerts and recording rules
+        run: make dashboards prometheus_alerts.yaml prometheus_recording_rules.yaml
+
+      - name: Check the formatting, rules and dashboard queries
+        run: make lint
+
+      - name: Upload the generated files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mixin
+          path: mixin/distribution

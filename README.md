@@ -23,8 +23,8 @@ The [Prometheus® exporter](https://prometheus.io/docs/instrumenting/writing_exp
 
 This repository contains two projects that are related, but each can be used independently:
 
-1. The first project is a Java plugin – Prometheus Exporter Plugin for OpenSearch® – this code lives in the `main` branch.
-2. The second project is a Jsonnet bundle – OpenSearch® Mixin – this code lives in the `mixin` branch.
+1. The first project is a Java plugin – Prometheus Exporter Plugin for OpenSearch® – this code lives in the root folder.
+2. The second project is a Jsonnet bundle – OpenSearch® Mixin – this code lives in the [`mixin`](mixin/README.md) folder.
 
 ## Introduction
 

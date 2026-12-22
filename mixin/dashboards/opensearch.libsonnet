@@ -242,9 +242,9 @@ local systemDiskUsagePanel =
   + panel.timeSeries.fieldConfig.defaults.custom.withThresholdsStyle({ mode: 'area' })
   + panel.timeSeries.standardOptions.thresholds.withMode('absolute')
   + panel.timeSeries.standardOptions.thresholds.withSteps([
-      { color: 'green', value: null },
-      { color: 'yellow', value: 0.8 },
-      { color: 'red', value: 0.9 },
+    { color: 'green', value: null },
+    { color: 'yellow', value: 0.8 },
+    { color: 'red', value: 0.9 },
   ])
   + { gridPos: { w: 8, h: 8 } };
 
