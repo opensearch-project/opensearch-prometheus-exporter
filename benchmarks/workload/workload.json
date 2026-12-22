@@ -1,0 +1,73 @@
+{% set scrapes = scrapes | default(30) %}
+{% set scrape_interval = scrape_interval | default(1) %}
+{% set search_rate = search_rate | default(200) %}
+{% set search_seconds = search_seconds | default(20) %}
+{
+  "version": 2,
+  "description": "Scrapes of the Prometheus exporter plugin on a cluster with many indices",
+  "operations": [
+    {
+      "name": "create-indices",
+      "operation-type": "create-empty-index",
+      "param-source": "index-names",
+      "count": {{ indices | default(1000) | int }}
+    },
+    {
+      "name": "create-search-index",
+      "operation-type": "create-search-index",
+      "documents": 50000
+    },
+    {
+      "name": "wait-for-green",
+      "operation-type": "cluster-health",
+      "request-params": {"wait_for_status": "green", "wait_for_no_relocating_shards": "true"},
+      "request-timeout": 60,
+      "retry-until-success": true
+    },
+    {
+      "name": "scrape",
+      "operation-type": "raw-request",
+      "path": "/_prometheus/metrics",
+      "headers": {"Accept-Encoding": "gzip"}
+    },
+    {
+      "name": "search",
+      "operation-type": "search",
+      "index": "benchmark-search",
+      "cache": false,
+      "body": {"query": {"match": {"message": "page 42"}}, "size": 10}
+    }
+  ],
+  "test_procedures": [
+    {
+      "name": "setup",
+      "description": "Creates the indices",
+      "schedule": [
+        {"operation": "create-indices", "clients": 32},
+        {"operation": "create-search-index"},
+        {"operation": "wait-for-green"}
+      ]
+    },
+    {
+      "name": "measure",
+      "description": "The time of a scrape while nothing else is running, then the time of small searches without and during scrapes",
+      "default": true,
+      "schedule": [
+        {"operation": "wait-for-green"},
+        {"operation": "scrape", "clients": 1, "warmup-iterations": 10, "iterations": {{ scrapes | int }}, "target-interval": {{ scrape_interval }}},
+        {"name": "warmup-search", "operation": "search", "clients": 8, "time-period": 10, "target-throughput": {{ search_rate | int }}},
+        {"name": "search-alone", "operation": "search", "clients": 8, "warmup-time-period": 5, "time-period": {{ search_seconds | int }}, "target-throughput": {{ search_rate | int }}},
+        {
+          "parallel": {
+            "warmup-time-period": 5,
+            "time-period": {{ search_seconds | int }},
+            "tasks": [
+              {"name": "search-while-scraping", "operation": "search", "clients": 8, "target-throughput": {{ search_rate | int }}},
+              {"name": "scrape-while-searching", "operation": "scrape", "clients": 1, "target-interval": {{ scrape_interval }}}
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

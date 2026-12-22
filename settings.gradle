@@ -8,3 +8,5 @@
  */
 
 rootProject.name = "prometheus-exporter"
+
+include 'benchmarks'
