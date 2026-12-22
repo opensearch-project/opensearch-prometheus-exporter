@@ -56,7 +56,7 @@ import java.io.IOException;
  * If the action is ever executed on other nodes, such fields must be guarded with the version in which they were added.
  */
 public class NodePrometheusMetricsResponse extends ActionResponse {
-    private final ClusterHealthResponse clusterHealth;
+    @Nullable private final ClusterHealthResponse clusterHealth;
     private final NodesInfoResponse nodesInfoResponse;
     private final NodeStats[] nodeStats;
     @Nullable private final IndicesStatsResponse indicesStats;
@@ -71,12 +71,12 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
      */
     public NodePrometheusMetricsResponse(StreamInput in) throws IOException {
         super(in);
-        clusterHealth = new ClusterHealthResponse(in);
+        clusterHealth = in.readOptionalWriteable(ClusterHealthResponse::new);
         nodesInfoResponse = new NodesInfoResponse(in);
         nodeStats = in.readArray(NodeStats::new, NodeStats[]::new);
         indicesStats = in.readOptionalWriteable(IndicesStatsResponse::new);
         clusterUUID = in.readString();
-        clusterStatsData = new ClusterStatsData(in);
+        clusterStatsData = in.readOptionalWriteable(ClusterStatsData::new);
         analysisStats = in.readOptionalWriteable(AnalysisStats::new);
     }
 
@@ -92,7 +92,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
      * @param clusterSettings ClusterSettings
      * @param analysisStats The analysis statistics of the cluster, or null if they are not collected
      */
-    public NodePrometheusMetricsResponse(ClusterHealthResponse clusterHealth,
+    public NodePrometheusMetricsResponse(@Nullable ClusterHealthResponse clusterHealth,
                                          NodesInfoResponse localNodesInfoResponse,
                                          NodeStats[] nodesStats,
                                          @Nullable IndicesStatsResponse indicesStats,
@@ -116,6 +116,7 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
      * Get internal {@link ClusterHealthResponse} object.
      * @return ClusterHealthResponse object
      */
+    @Nullable
     public ClusterHealthResponse getClusterHealth() {
         return this.clusterHealth;
     }
@@ -171,12 +172,12 @@ public class NodePrometheusMetricsResponse extends ActionResponse {
 
     @Override
     public void writeTo(StreamOutput out) throws IOException {
-        clusterHealth.writeTo(out);
+        out.writeOptionalWriteable(clusterHealth);
         nodesInfoResponse.writeTo(out);
         out.writeArray(nodeStats);
         out.writeOptionalWriteable(indicesStats);
         out.writeString(clusterUUID);
-        clusterStatsData.writeTo(out);
+        out.writeOptionalWriteable(clusterStatsData);
         out.writeOptionalWriteable(analysisStats);
     }
 }
