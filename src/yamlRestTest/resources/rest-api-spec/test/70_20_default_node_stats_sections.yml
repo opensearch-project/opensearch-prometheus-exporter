@@ -1,0 +1,34 @@
+# A scrape without parameters must contain a metric of every node stats section that the collector reads.
+# A section missing from NodePrometheusMetricsRequest.NODES_STATS_METRICS silently drops its metrics.
+---
+"Every node stats section is collected by default":
+
+  - do:
+      prometheus.metrics: {}
+
+  - match:
+      $body: /.*opensearch_indices_doc_number\{.*/
+  - match:
+      $body: /.*opensearch_os_cpu_percent\{.*/
+  - match:
+      $body: /.*opensearch_process_cpu_percent\{.*/
+  - match:
+      $body: /.*opensearch_jvm_uptime_seconds\{.*/
+  - match:
+      $body: /.*opensearch_threadpool_tasks_number\{.*/
+  - match:
+      $body: /.*opensearch_fs_total_total_bytes\{.*/
+  - match:
+      $body: /.*opensearch_transport_rx_bytes_count\{.*/
+  - match:
+      $body: /.*opensearch_http_open_server_number\{.*/
+  - match:
+      $body: /.*opensearch_circuitbreaker_tripped_count\{.*/
+  - match:
+      $body: /.*opensearch_script_cache_evictions_count\{.*/
+  - match:
+      $body: /.*opensearch_ingest_total_count\{.*/
+  - match:
+      $body: /.*opensearch_search_backpressure_mode_bool\{.*/
+  - match:
+      $body: /.*opensearch_cluster_manager_throttling_total_throttled_tasks_count\{.*/
