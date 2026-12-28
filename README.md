@@ -11,6 +11,7 @@ The [Prometheus® exporter](https://prometheus.io/docs/instrumenting/writing_exp
   - [Static settings](#static-settings) 
   - [Dynamic settings](#dynamic-settings) 
 - [Usage](#usage)
+  - [Use with the Security plugin](#use-with-the-security-plugin)
 - [Build from Source](#build-from-source)
 - [Testing](#testing)
   - [BWC Testing](#bwc-testing)
@@ -453,6 +454,85 @@ and Prometheus sends every `params` list item as a separate parameter.
   static_configs:
   - targets: [node1:9200]
 ```
+
+### Use with the Security plugin
+
+When the [Security plugin](https://docs.opensearch.org/latest/security/) is enabled, Prometheus has to
+authenticate, and the user it scrapes with needs the following permissions, for example in a role defined in
+`config/opensearch-security/roles.yml` and mapped to that user:
+
+```yaml
+prometheus_exporter:
+  cluster_permissions:
+    - "cluster:monitor/prometheus/metrics"
+    - "cluster:monitor/nodes/info"
+    - "cluster:monitor/health"
+    - "cluster:monitor/nodes/stats"
+    - "cluster:monitor/state"
+  index_permissions:
+    - index_patterns:
+        - "*"
+      allowed_actions:
+        - "indices:monitor/stats"
+```
+
+| Permission                           | Needed for                                                                  |
+|--------------------------------------|-----------------------------------------------------------------------------|
+| `cluster:monitor/prometheus/metrics` | every scrape                                                                |
+| `cluster:monitor/nodes/info`         | every scrape                                                                |
+| `cluster:monitor/health`             | the `cluster_health` and `indices_stats` groups of the `include` parameter  |
+| `cluster:monitor/nodes/stats`        | `nodes_stats`                                                               |
+| `cluster:monitor/state`              | `cluster_settings` and `cluster_analysis`                                   |
+| `indices:monitor/stats`              | `indices_stats`                                                             |
+
+A scrape that needs a missing permission fails (`403` without `cluster:monitor/prometheus/metrics`, `500` otherwise).
+To grant fewer permissions, leave the groups that need them out with the [`include` URL parameter](#collect-a-subset-of-metrics).
+
+The Prometheus target then needs credentials and, with TLS enabled on the HTTP layer, the CA that signed the node
+certificates:
+
+```YAML
+- job_name: opensearch
+  scheme: https
+  metrics_path: "/_prometheus/metrics"
+  basic_auth:
+    username: prometheus
+    password_file: /etc/prometheus/opensearch-password
+  tls_config:
+    ca_file: /etc/prometheus/opensearch-root-ca.pem
+  static_configs:
+  - targets: [node1:9200]
+```
+
+If the node certificate does not contain the host name of the target, set `server_name` in `tls_config` to a name
+the certificate does contain.
+
+#### Users with access to some indices only
+
+The index permissions of the user decide which indices a scrape can cover. They limit only the index level
+metrics: the cluster health metrics and the `indices` section of the node statistics are cluster-wide totals,
+which count all indices.
+
+How a scrape behaves when the user may not access every index depends on the
+[authorization mode](https://docs.opensearch.org/latest/security/access-control/authorization-basics/) of the
+Security plugin:
+
+- With the [`v4` mode](https://docs.opensearch.org/latest/security/access-control/authorization-basics/#the-v4-authorization-mode)
+  (OpenSearch 3.7 and later), which we recommend, the index level metrics cover only the indices the user may
+  access, and system indices are left out. A pattern in the [`indices` URL parameter](#collect-a-subset-of-metrics)
+  that matches none of them returns no index level metrics. Naming an index the user may not access, also in a
+  list together with allowed ones, fails the scrape.
+- With the default mode, a scrape that includes an index the user may not access fails, and by default a scrape
+  covers all indices. Set the `indices` URL parameter, or `prometheus.indices_filter.selected_indices`, to patterns
+  that match only indices the user may access, for example `indices: ["logs-*"]` in the `params` of the Prometheus
+  target, or leave `indices_stats` out of `include`.
+  With [`do_not_fail_on_forbidden`](https://docs.opensearch.org/latest/security/access-control/authorization-basics/#the-do_not_fail_on_forbidden-setting)
+  set to `true`, the index level metrics cover only the indices the user may access instead.
+
+With the default mode, a user with `indices:monitor/stats` on `*` also exports the statistics of system indices,
+such as the Security plugin's own configuration index. If you do not want them in Prometheus, limit the
+`index_patterns` of the role, or the indices of the scrape, to your own indices. The `v4` mode leaves system
+indices out automatically.
 
 ## Build from Source
 
