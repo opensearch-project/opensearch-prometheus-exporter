@@ -204,7 +204,7 @@ curl -X PUT "localhost:9200/_cluster/settings" -H 'Content-Type: application/jso
 ```
 
 They apply to every scrape. A scrape can collect less than they enable with
-[URL parameters](#collect-a-subset-of-metrics), but never more. The only exception is the indices filter,
+[URL parameters](#collect-a-subset-of-metrics), but never more. The only exception is the list of selected indices,
 which a scrape can replace.
 
 #### Index level metrics
@@ -439,7 +439,7 @@ For example, if `prometheus.indices` is `false`,
 | `indices_stats_metrics` | `store`, `indexing`, `get`, `search`, `merge`, `flush`, `refresh`, `query_cache`, `fielddata`, `docs`, `warmer`, `completion`, `segments`, `translog`, `request_cache`, `recovery` |
 | `indices`               | Index names or patterns, overrides `prometheus.indices_filter.selected_indices`                                                                                                    |
 
-Unknown values are rejected with `400 Bad Request`. Values are case-sensitive.
+Unknown values for `include`, `nodes_stats_metrics` and `indices_stats_metrics` are rejected with `400 Bad Request`. Values are case-sensitive.
 Every response contains `opensearch_version_info`, `opensearch_exporter_build_info` and
 `opensearch_metrics_generate_time_seconds`, whatever `include` lists.
 `indices_stats` also exports the health of each index, but the cluster health metrics, such as
