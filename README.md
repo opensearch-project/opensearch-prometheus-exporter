@@ -196,7 +196,16 @@ prometheus.metric_name.prefix: "opensearch_"
 
 ### Dynamic settings
 
-Dynamic settings are configured in `config/opensearch.yml` but they can also be [updated](https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-settings/#update-cluster-setting) at any time via REST API.
+Dynamic settings are configured in `config/opensearch.yml` but they can also be [updated](https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-settings/#update-cluster-setting) at any time via REST API, for example:
+
+```
+curl -X PUT "localhost:9200/_cluster/settings" -H 'Content-Type: application/json' \
+  -d '{"persistent": {"prometheus.indices": false}}'
+```
+
+They apply to every scrape. A scrape can collect less than they enable with
+[URL parameters](#collect-a-subset-of-metrics), but never more. The only exception is the list of selected indices,
+which a scrape can replace.
 
 #### Index level metrics
 
@@ -208,6 +217,9 @@ If you do not need detailed index level metrics **it is recommended to disable i
 ```
 prometheus.indices: false
 ```
+
+When the setting is `true`, a scrape can still leave index level metrics out by omitting `indices_stats` from the
+[`include` URL parameter](#collect-a-subset-of-metrics). When it is `false`, no URL parameter turns them back on.
 
 #### Shard level metrics
 
@@ -356,6 +368,9 @@ LENIENT_EXPAND_OPEN_CLOSED: indices options that ignores unavailable indices, ex
 LENIENT_EXPAND_OPEN_CLOSED_HIDDEN: indices options that ignores unavailable indices, expands wildcards to all open and closed indices and allows that no indices are resolved from wildcard expressions (not returning an error).
 ```
 
+A scrape can replace `prometheus.indices_filter.selected_indices` with the
+[`indices` URL parameter](#collect-a-subset-of-metrics). `prometheus.indices_filter.selected_option` still applies to it.
+
 ## Usage
 
 Metrics are directly available at:
@@ -412,8 +427,10 @@ Just keep in mind that `metrics_path` must be `/_prometheus/metrics`, otherwise 
 
 URL parameters limit what a single request collects, so OpenSearch only does the work for the metrics you need.
 Each parameter takes a comma-separated list. Omitted parameters keep the default behavior.
-`include` can only narrow what the [dynamic settings](#dynamic-settings) enable: if `prometheus.indices` is `false`,
+The [dynamic settings](#dynamic-settings) set the upper limit: `include` can only narrow what they enable.
+For example, if `prometheus.indices` is `false`,
 `include=indices_stats` still returns no index level metrics.
+`indices` is the exception: it replaces `prometheus.indices_filter.selected_indices` for that request.
 
 | Parameter               | Values                                                                                                                                                                             |
 |-------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -422,7 +439,11 @@ Each parameter takes a comma-separated list. Omitted parameters keep the default
 | `indices_stats_metrics` | `store`, `indexing`, `get`, `search`, `merge`, `flush`, `refresh`, `query_cache`, `fielddata`, `docs`, `warmer`, `completion`, `segments`, `translog`, `request_cache`, `recovery` |
 | `indices`               | Index names or patterns, overrides `prometheus.indices_filter.selected_indices`                                                                                                    |
 
-Unknown values are rejected with `400 Bad Request`.
+Unknown values for `include`, `nodes_stats_metrics` and `indices_stats_metrics` are rejected with `400 Bad Request`. Values are case-sensitive.
+Every response contains `opensearch_version_info`, `opensearch_exporter_build_info` and
+`opensearch_metrics_generate_time_seconds`, whatever `include` lists.
+`indices_stats` also exports the health of each index, but the cluster health metrics, such as
+`opensearch_cluster_status`, need `cluster_health`.
 `nodes_stats_metrics` and `indices_stats_metrics` have no effect when `include` omits `nodes_stats` or `indices_stats`.
 `cluster_analysis` only has an effect when `prometheus.cluster.analysis` is `true`.
 `indices` replaces the configured indices filter, which limits scope and is not an access control.
